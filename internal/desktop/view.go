@@ -32,8 +32,27 @@ func action(text, label string, fn func()) {
 	})
 }
 
+func resetZoom() {
+	ui.Current().SetZoom(1)
+}
+
+func zoomWindow(steps int) {
+	c := ui.Current()
+	percent := int(c.Zoom()*100+0.5) + 10*steps
+	c.SetZoom(float32(min(200, max(70, percent))) / 100)
+}
+
+func zoomShortcuts() {
+	zoomIn := func() { zoomWindow(1) }
+	ui.Shortcut(ui.Cmd, ui.KeyEqual, zoomIn)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual, zoomIn)
+	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoomWindow(-1) })
+	ui.Shortcut(ui.Cmd, ui.Key0, resetZoom)
+}
+
 func (a *app) view() {
 	a.post = ui.Current().Post
+	zoomShortcuts()
 	a.sidebarShortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
@@ -44,7 +63,7 @@ func (a *app) view() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), a.uiFont(), s.Align(s.Stretch)).Children(func() {
 		ui.Dynamic(func() {
 			if !a.sidebarHidden.Get() {
-				ui.Column().Style(s.Width(340), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
+				ui.Column().Style(s.Width(340), s.MaxWidth(s.Percent(55)), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
 			} else {
 				a.sidebarLayout().sidebarList()
 			}

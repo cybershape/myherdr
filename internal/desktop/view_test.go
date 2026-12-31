@@ -12,6 +12,56 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestWindowZoom(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	v := ui.NewTester(a.view, 1280, 860)
+	defer v.Close()
+	check := func(scale float32) {
+		t.Helper()
+		v.Frame()
+		row, ok := v.Find("本机 / myherdr")
+		if !ok || row.H < 30*scale-1 || row.H > 30*scale+1 {
+			t.Fatalf("sidebar row at %g: %v", scale, row)
+		}
+	}
+	check(1)
+	v.Key(ui.Cmd|ui.Shift, ui.KeyEqual)
+	check(1.1)
+	v.Key(ui.Cmd, ui.KeyEqual)
+	check(1.2)
+	v.Key(ui.Cmd, ui.KeyMinus)
+	check(1.1)
+	v.Key(ui.Cmd, ui.KeyComma)
+	if err := v.Click("hc 路径"); err != nil {
+		t.Fatal(err)
+	}
+	v.Key(ui.Cmd, ui.Key0)
+	if err := v.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	for range 6 {
+		v.Key(ui.Cmd, ui.KeyMinus)
+	}
+	check(0.7)
+	for range 15 {
+		v.Key(ui.Cmd, ui.KeyEqual)
+	}
+	check(2)
+	v.Resize(650, 400)
+	v.Frame()
+	if button, ok := v.Find("在当前机器新建终端"); !ok || button.X+button.W > 650 {
+		t.Fatalf("zoom pushed terminal toolbar outside the window: %v", button)
+	}
+	v.Key(ui.Cmd, ui.Key0)
+	check(1)
+	if a.fonts.Peek() != config.DefaultFonts() {
+		t.Fatal("zoom changed configured font sizes")
+	}
+}
+
 func TestWatchReconnectWithoutRefresh(t *testing.T) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
 	t.Setenv("MYHERDR_FAKE_DROP", "1")

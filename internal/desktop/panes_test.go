@@ -269,6 +269,21 @@ func TestSplitPanes(t *testing.T) {
 	if a.active.Peek() != first {
 		t.Fatal("click did not change focus")
 	}
+	focusedCols, _ := first.term.Size()
+	v.Key(ui.Cmd|ui.Shift, ui.KeyEqual)
+	v.Frame()
+	if c, _ := probe.Size(); c >= cols || math.Abs(float64(bounds("t3").H-198)) > 1 {
+		t.Fatalf("unfocused pane did not zoom once: %d -> %d, %v", cols, c, bounds("t3"))
+	}
+	if c, _ := first.term.Size(); c >= focusedCols {
+		t.Fatalf("focused terminal did not resize: %d -> %d", focusedCols, c)
+	}
+	v.Key(ui.Cmd, ui.Key0)
+	v.Frame()
+	checkLayout()
+	if c, _ := first.term.Size(); c != focusedCols || a.active.Peek() != first {
+		t.Fatal("reset did not restore the focused terminal")
+	}
 	v.Type("only-here")
 	wait(func() bool { return strings.Contains(first.term.Text(), "only-here") })
 	if strings.Contains(a.find("t2").term.Text(), "only-here") || strings.Contains(a.find("t3").term.Text(), "only-here") {

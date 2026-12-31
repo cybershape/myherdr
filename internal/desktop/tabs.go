@@ -130,6 +130,14 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		NoClipboardWrite: !a.clipboardWrite,
 		ClipboardRead:    terminal.ClipboardDeny,
 		Font:             terminalFont(a.fonts.Peek()),
+		OnZoom: func(z terminal.Zoom) bool {
+			if z.Reset {
+				resetZoom()
+			} else {
+				zoomWindow(z.Steps)
+			}
+			return true
+		},
 		OnTitle: func(title string) {
 			update(func() { t.Title = title; a.syncSession(t.Session) })
 		},

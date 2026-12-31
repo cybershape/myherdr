@@ -107,6 +107,7 @@ func fontPreview(sample string, family func() string, size *ui.Signal[float64]) 
 }
 
 func (a *app) settingsDialog(dialog ui.Element) {
+	zoomShortcuts()
 	hc := ui.NewSignal(a.client.HC)
 	current := a.fonts.Peek()
 	interfaceFont := newFontPicker(current.UIFamily, "系统默认")
