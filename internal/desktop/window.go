@@ -43,6 +43,12 @@ func Run(cfg config.Config) error {
 			opts.TrafficLightPosition = &mygo.Point{X: 16, Y: 21}
 		}
 		w := mygo.NewWindow(opts)
+		if runtime.GOOS == "darwin" {
+			updateRadius := func() { a.windowRadius.Set(float32(w.CornerRadius())) }
+			updateRadius()
+			w.OnEnterFullScreen(updateRadius)
+			w.OnLeaveFullScreen(updateRadius)
+		}
 		a.windowActive = w.IsFocused()
 		w.OnFocus(func() { a.setWindowActive(true) })
 		w.OnBlur(func() { a.setWindowActive(false) })

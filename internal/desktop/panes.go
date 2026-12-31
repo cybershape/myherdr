@@ -170,11 +170,14 @@ func (a *app) renderPane(group *tab, node core.Pane, size s.Attr) {
 			content()
 			return
 		}
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.BorderWidth(1), s.BorderColor(func() s.Color {
-			if a.active.Get() == p {
-				return accent
-			}
-			return border
-		}), s.Padding(3)).Children(content)
+		ctx := ui.Current()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip),
+			s.Radius(func() float32 { return a.windowRadius.Get() / ctx.Zoom() }),
+			s.BorderWidth(1), s.BorderColor(func() s.Color {
+				if a.active.Get() == p {
+					return accent
+				}
+				return border
+			}), s.Padding(3)).Children(content)
 	})
 }

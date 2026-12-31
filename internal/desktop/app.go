@@ -39,6 +39,7 @@ type app struct {
 	attention            map[string]attention
 	seenWrites           map[string]chan struct{}
 	windowActive         bool
+	windowRadius         *ui.Signal[float32]
 	listErr, actionErr   string
 }
 
@@ -83,6 +84,7 @@ func newApp(cfg config.Config) *app {
 		attention:      make(map[string]attention),
 		seenWrites:     make(map[string]chan struct{}),
 		windowActive:   true,
+		windowRadius:   ui.NewSignal(float32(0)),
 		sidebarRuntime: sidebarRuntime{
 			side:            newSidebarState(),
 			sidebarHidden:   ui.NewSignal(false),

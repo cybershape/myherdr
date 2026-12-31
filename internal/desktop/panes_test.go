@@ -232,6 +232,21 @@ func TestSplitPanes(t *testing.T) {
 		}
 	}
 	checkLayout()
+	for _, tc := range []struct{ radius, zoom float32 }{{6, 1}, {16, 2}, {0, 1}, {16, 1}} {
+		a.windowRadius.Set(tc.radius)
+		v.SetZoom(tc.zoom)
+		v.Frame()
+		img := v.Image()
+		for _, id := range []string{"t2", "t3"} {
+			r := bounds(id)
+			x, y := int(r.X), int(r.Y)
+			bg := img.RGBAAt(x, y-2)
+			corner, edge := img.RGBAAt(x+1, y), img.RGBAAt(x+int(tc.radius), y)
+			if (corner == bg) != (tc.radius > 0) || edge == bg {
+				t.Fatalf("pane %s radius %g zoom %g: corner %v edge %v background %v", id, tc.radius, tc.zoom, corner, edge, bg)
+			}
+		}
+	}
 	v.Resize(1160, 680)
 	v.Frame()
 	checkLayout()
