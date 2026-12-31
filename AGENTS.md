@@ -1,0 +1,1 @@
+当前项目不是官方herdr-app，修改前不需要读取任何与定制官方herdr-app相关的skill
