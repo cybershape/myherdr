@@ -116,6 +116,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 			return !v.Alt && v.AtBottom && v.Total-v.Rows <= a.history
 		},
 	})
+	themes := a.terminalTheme.Peek()
 	term, err := terminal.New(terminal.Options{
 		Conn: &progressConn{
 			Stream: conn,
@@ -129,8 +130,8 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		},
 		ResizeByConn:     true,
 		OnResize:         func(_, _ int) { post(a.changed) },
-		Theme:            alabasterLight,
-		DarkTheme:        darkTerminal,
+		Theme:            themes.light,
+		DarkTheme:        themes.dark,
 		NoClipboardWrite: !a.clipboardWrite,
 		ClipboardRead:    terminal.ClipboardDeny,
 		Font:             terminalFont(a.fonts.Peek()),

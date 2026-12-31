@@ -213,17 +213,17 @@ func TestWorkspace(t *testing.T) {
 		v.Frame()
 	}
 	status("working")
-	if !strings.Contains(a.details(first.Session), "agent Working") || v.HasText("agent Working") {
+	if a.program(first.Session).State != "working" || v.HasText("agent Working") {
 		t.Fatal(v.Texts())
 	}
 	a.setWindowActive(false)
 	status("done")
-	if !strings.Contains(a.details(first.Session), "agent Done") {
+	if a.program(first.Session).State != "done" {
 		t.Fatal(v.Texts())
 	}
 	a.setWindowActive(true)
 	v.Frame()
-	if !strings.Contains(a.details(first.Session), "agent Idle") || v.HasText("Done") {
+	if a.program(first.Session).State != "idle" || v.HasText("Done") {
 		t.Fatal(v.Texts())
 	}
 	status("")

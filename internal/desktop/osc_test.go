@@ -27,12 +27,20 @@ func TestAgentStatus(t *testing.T) {
 	a := newApp(config.Config{})
 	defer a.shutdown()
 	a.setTerminals([]core.Session{item})
-	if sessionLabel(item) != "构建 任务" || statusText(a.program(item)) != "Working 0%" || !strings.Contains(a.details(item), "Waiting for an answer") {
+	if st := a.program(item); st.State != "working" || st.Progress == nil || *st.Progress != 0 {
+		t.Fatal(st)
+	}
+	if a.details(item) != "构建 任务\n\nTerminal    dev/t1" {
 		t.Fatal(a.details(item))
 	}
 	a.updateSession("status", item.Address, core.Session{Status: core.ProgramStatus{State: "done"}})
 	latest := a.inventory.Terminals[0]
-	if statusText(a.program(latest)) != "Done" || sessionLabel(latest) != "shell" || len(latest.Records) != 0 {
+	if a.program(latest).State != "done" || sessionLabel(latest) != "shell" || len(latest.Records) != 0 {
 		t.Fatal(latest)
+	}
+	item.Status = core.ProgramStatus{App: "maki", State: "idle"}
+	item.Title = ""
+	if got := a.details(item); got != "Terminal    dev/t1" {
+		t.Fatalf("unexpected idle tooltip %q", got)
 	}
 }

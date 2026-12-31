@@ -28,6 +28,7 @@ var (
 	sideDim       = adaptive("#505d6d", "#b5b5b5")
 	sideText      = adaptive("#202731", "#e8e8e8")
 	sideLine      = adaptive("#a9b2bf", "#646464")
+	sideDivider   = chrome.Mix(sideLine, 0.5)
 	sideBlue      = adaptive("#075fae", "#2fafff")
 	sideRed       = adaptive("#b12b19", "#ff6b55")
 	sideGreen     = adaptive("#116c33", "#44bc44")
@@ -47,6 +48,7 @@ var (
 
 func (a *app) sidebar() {
 	ui.DynamicOn(a.sidebarLayout, sidebarLayout.render)
+	ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Width(1), s.Background(sideDivider)).IgnoreInput(true)
 }
 
 func (a sidebarLayout) render() {
@@ -230,7 +232,7 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 			a.sideIcon(glyph, 14).Style(s.TextColor(color))
 			ui.Text(strings.ToUpper(title)).Style(single, s.MaxWidth(224))
 			a.rule(sideLine, 1)
-			a.tailColumns(func() {
+			a.tailColumns(tailMinWidth, func() {
 				a.tailCell().Children(func() { ui.Text(fmt.Sprint(len(items))).Label(title + " count") })
 			}, func() { a.sideIcon(arrow(folded), 12) })
 		})
@@ -256,7 +258,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 			if !connected && !m.away {
 				ui.Text(strings.ReplaceAll(m.State, "_", " ")).Style(single)
 			}
-			a.tailColumns(func() {
+			a.tailColumns(tailMinWidth, func() {
 				a.tailCell().Children(func() {
 					if connected {
 						a.sideIcon("plus", 12).Style(sideHover).Label("New space here " + name).Tooltip("New space here").Role(ui.RoleButton).OnClick(add)

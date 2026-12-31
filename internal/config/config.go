@@ -45,10 +45,16 @@ func validTheme(theme string) bool {
 	return theme == "system" || theme == "light" || theme == "dark"
 }
 
+type TerminalTheme struct {
+	Light string `json:"light"`
+	Dark  string `json:"dark"`
+}
+
 type Config struct {
-	Theme string `json:"theme"`
-	HC    string `json:"hc"`
-	SSH   string `json:"ssh"`
+	Theme         string        `json:"theme"`
+	TerminalTheme TerminalTheme `json:"terminal_theme"`
+	HC            string        `json:"hc"`
+	SSH           string        `json:"ssh"`
 	Fonts
 	ClipboardWrite        bool `json:"clipboard_write"`
 	TerminalNotifications bool `json:"terminal_notifications"`
@@ -67,6 +73,14 @@ func configPath() (string, error) {
 	}
 	dir := filepath.Join(root, "myherdr")
 	return filepath.Join(dir, "config.json"), nil
+}
+
+func ThemesDir() (string, error) {
+	p, err := configPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "themes"), nil
 }
 
 func Load() (Config, error) {
@@ -110,7 +124,7 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-func SaveSettings(fonts Fonts, hc, theme string, terminalNotifications bool) error {
+func SaveSettings(fonts Fonts, hc, theme string, terminalTheme TerminalTheme, terminalNotifications bool) error {
 	if !validTheme(theme) {
 		return errors.New("invalid appearance setting")
 	}
@@ -134,10 +148,11 @@ func SaveSettings(fonts Fonts, hc, theme string, terminalNotifications bool) err
 	}
 	patch, err := json.Marshal(struct {
 		Fonts
-		HC                    string `json:"hc"`
-		Theme                 string `json:"theme"`
-		TerminalNotifications bool   `json:"terminal_notifications"`
-	}{fonts, hc, theme, terminalNotifications})
+		HC                    string        `json:"hc"`
+		Theme                 string        `json:"theme"`
+		TerminalTheme         TerminalTheme `json:"terminal_theme"`
+		TerminalNotifications bool          `json:"terminal_notifications"`
+	}{fonts, hc, theme, terminalTheme, terminalNotifications})
 	if err != nil {
 		return err
 	}

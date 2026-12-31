@@ -67,17 +67,18 @@ func programIcon(p core.Session) string {
 }
 
 const (
-	spaceHeight = 30
-	tabHeight   = 26
-	rowGap      = 4
-	rowPadding  = 8
-	treeIndent  = 20
-	avatarSize  = 18
+	spaceHeight  = 30
+	tabHeight    = 26
+	rowGap       = 4
+	rowPadding   = 8
+	treeIndent   = 20
+	avatarSize   = 18
+	tailMinWidth = 36
 )
 
-func (a sidebarLayout) tailColumns(first, second func()) {
+func (a sidebarLayout) tailColumns(minWidth float32, first, second func()) {
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2*a.unit), s.TextColor(sideDim)).Children(func() {
-		ui.Row().Style(s.MinWidth(36*a.unit), s.Align(s.Center), s.Justify(s.End)).Children(first)
+		ui.Row().Style(s.MinWidth(minWidth*a.unit), s.Align(s.Center), s.Justify(s.End)).Children(first)
 		ui.Row().Style(s.Width(20*a.unit), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(second)
 	})
 }
@@ -203,7 +204,7 @@ func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) 
 					})
 				}
 			})
-			a.tailColumns(func() {
+			a.tailColumns(tailMinWidth, func() {
 				a.gitCount("↑", w.repo.Ahead, sideGreen)
 				a.gitCount("↓", w.repo.Behind, sideRed)
 			}, func() {
@@ -297,6 +298,12 @@ func (a sidebarLayout) statusMark(state string, spinner uint8) {
 			mark = loading.Atom(opts)
 		case spinnerWave:
 			mark = loading.Wave(opts)
+		case spinnerTrace:
+			mark = loading.Trace(opts)
+		case spinnerRadar:
+			mark = loading.Radar(opts)
+		case spinnerSlide:
+			mark = loading.Slide(opts)
 		default:
 			mark = loading.Comet(opts)
 		}
@@ -339,7 +346,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	if !on && (child || t.agents != 1 || t.state == "idle") {
 		color = sideIdle
 	}
-	row := a.treeRow(tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).OnClick(func() { a.openRow(t) })
+	row := a.treeRow(tabHeight).Style(s.Gap(4), s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).OnClick(func() { a.openRow(t) })
 	details := a.details(p)
 	ui.TooltipBase(row, details, func(tip ui.Element) {
 		tip.Style(a.uiFont(), s.MaxWidth(360*a.unit), s.Padding(8*a.unit, 10*a.unit), s.Radius(6*a.unit),
@@ -396,13 +403,13 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 					a.sideIcon(name, size).Style(s.TextColor(sideText))
 				}
 			})
-			ui.Text(t.title).Style(single, expand, s.TextColor(color))
-			if len(t.children) > 0 && folded {
-				ui.Text(fmt.Sprint(t.count() - 1)).Style(s.TextColor(sideDim)).OnClick(func() { a.fold(key) })
-			}
+			ui.Text(t.title).Style(single, s.TextColor(color))
 		})
+		if len(t.children) > 0 && folded {
+			ui.Text(fmt.Sprint(t.count()-1)).Style(s.NoShrink(true), s.TextColor(sideDim)).OnClick(func() { a.fold(key) })
+		}
 		if t.state != "" || t.agents > 1 {
-			a.tailColumns(func() {
+			a.tailColumns(0, func() {
 				when := a.side.Times[p.Address].Since
 				if t.agents > 1 {
 					a.tailCell().Children(func() { ui.Text(fmt.Sprint(t.agents)) })

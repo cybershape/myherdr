@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"myherdr/internal/config"
@@ -13,6 +14,7 @@ import (
 
 type app struct {
 	theme                 *ui.Signal[mygo.ThemeSource]
+	terminalTheme         *ui.Signal[terminalTheme]
 	fonts                 *ui.Signal[config.Fonts]
 	settingsOpen          *ui.Signal[bool]
 	clipboardWrite        bool
@@ -72,7 +74,12 @@ func newApp(cfg config.Config) *app {
 	if theme == "" {
 		theme = mygo.ThemeSystem
 	}
+	colors, err := loadTerminalThemes(cfg.TerminalTheme)
+	if err != nil {
+		log.Printf("Using default terminal colors for unavailable themes: %v", err)
+	}
 	return &app{
+		terminalTheme:         ui.NewSignal(colors),
 		theme:                 ui.NewSignal(theme),
 		fonts:                 ui.NewSignal(cfg.Fonts),
 		settingsOpen:          ui.NewSignal(false),

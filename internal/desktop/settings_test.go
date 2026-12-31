@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func TestAppearanceLayout(t *testing.T) {
 		t.Fatal("missing theme label")
 	}
 	previous := theme
-	for _, label := range []string{"UI font", "Terminal font", "Fallback font", "Smoothing"} {
+	for _, label := range []string{"Light theme", "Dark theme", "UI font", "Terminal font", "Fallback font", "Smoothing"} {
 		r, found := v.Find(label)
 		if !found || r.X != theme.X || r.H != theme.H || r.Y < previous.Y+previous.H {
 			t.Fatalf("expected aligned single-line label for %s, got %v (theme %v)", label, r, theme)
@@ -94,6 +95,18 @@ func TestAppearanceSettings(t *testing.T) {
 	}
 }
 
+func checkAttachColors(t *testing.T, v *ui.Tester, pane *terminalPane, want string) {
+	t.Helper()
+	deadline := time.Now().Add(6 * time.Second)
+	for !strings.Contains(pane.term.Text(), want) {
+		v.Frame()
+		if time.Now().After(deadline) {
+			t.Fatalf("attach colors: %q, want %q", pane.term.Text(), want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestWindowThemeChange(t *testing.T) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
 	exe, err := os.Executable()
@@ -107,14 +120,7 @@ func TestWindowThemeChange(t *testing.T) {
 	v.SetDark(true)
 	a.open(core.Session{Address: "theme"})
 	pane := a.active.Peek()
-	deadline := time.Now().Add(6 * time.Second)
-	for !strings.Contains(pane.term.Text(), "#10141b #e1e8f2") {
-		v.Frame()
-		if time.Now().After(deadline) {
-			t.Fatalf("attach colors: %q", pane.term.Text())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	checkAttachColors(t, v, pane, "#10141b #e1e8f2")
 	for _, dark := range []bool{true, false, true} {
 		v.SetDark(dark)
 		v.Frame()
@@ -136,6 +142,156 @@ func TestWindowThemeChange(t *testing.T) {
 		if a.active.Peek() != pane || pane.disconnected {
 			t.Fatal("appearance change disrupted session")
 		}
+	}
+}
+
+func TestGhosttyThemes(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	_, dir, err := terminalThemeNames()
+	if err != nil || dir != filepath.Join(root, "myherdr", "themes") {
+		t.Fatal(dir, err)
+	}
+	if _, err := readTerminalTheme("Dracula"); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("# custom\nbackground = #123456\nforeground = fedcba\ncursor-color = #112233\npalette = 2=#abcdef\nselection-background = #135790\n")
+	if err := os.WriteFile(filepath.Join(dir, "Dracula"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	names, _, err := terminalThemeNames()
+	if err != nil || len(names) == 0 || names[0] != "Dracula" || slices.Contains(names[1:], "Dracula") || slices.Contains(names, "subdir") {
+		t.Fatal("expected local theme first, without duplicates or directories", err)
+	}
+	colors, err := readTerminalTheme("Dracula")
+	if err != nil || colors.Background != s.Hex("#123456") || colors.Foreground != s.Hex("#fedcba") || colors.Cursor != s.Hex("#112233") || colors.Palette[2] != s.Hex("#abcdef") || colors.Selection != s.Hex("#135790") {
+		t.Fatal(colors, err)
+	}
+	themes, err := loadTerminalThemes(config.TerminalTheme{Dark: "Dracula"})
+	if err != nil || themes.light != alabasterLight || *themes.dark != *colors {
+		t.Fatal("setting the dark theme changed the default light theme", err)
+	}
+	themes, err = loadTerminalThemes(config.TerminalTheme{Light: "Dracula", Dark: "MyHerdr missing theme"})
+	if err == nil || *themes.light != *colors || themes.dark != darkTerminal {
+		t.Fatal("missing dark theme should only reset the dark colors", err)
+	}
+	for _, name := range []string{"../config.json", filepath.Join(dir, "Dracula"), "subdir"} {
+		if _, err := readTerminalTheme(name); err == nil {
+			t.Fatalf("accepted %q", name)
+		}
+	}
+}
+
+func TestTerminalThemeSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.HC, err = os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	defer a.shutdown()
+	v := ui.NewTester(a.view, 650, 400)
+	defer v.Close()
+	a.open(core.Session{Address: "theme"})
+	pane := a.active.Peek()
+	click := func(label string) {
+		t.Helper()
+		if err := v.Click(label); err != nil {
+			t.Fatal(err, v.Texts())
+		}
+	}
+	open := func() {
+		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Appearance")
+	}
+	open()
+	click("Cancel")
+	dir, err := config.ThemesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const day, night = "MyHerdr Day", "MyHerdr Night.ghostty"
+	for file, data := range map[string]string{
+		day:             "background = #fedcba\nforeground = #123456\n",
+		night:           "background = #123456\nforeground = #fedcba\n",
+		"Broken colors": "background = invalid",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choose := func(label, name string) {
+		click(label)
+		v.Type(name)
+		v.KeyPress(0, ui.KeyEnter)
+	}
+	open()
+	choose("Dark theme", "Broken colors")
+	click("Save")
+	if !a.settingsOpen.Peek() || !v.HasText("Could not save") {
+		t.Fatal(v.Texts())
+	}
+	click("Cancel")
+	open()
+	choose("Light theme", day)
+	choose("Dark theme", night)
+	checkColor := func(x, y int, want s.Color) {
+		t.Helper()
+		pixel := v.Image().RGBAAt(x, y)
+		if pixel.R != want.R || pixel.G != want.G || pixel.B != want.B {
+			t.Fatalf("expected %v at %d,%d, got %v", want, x, y, pixel)
+		}
+	}
+	light, dark := s.Hex("#fedcba"), s.Hex("#123456")
+	for label, want := range map[string]s.Color{"Light theme preview": light, "Dark theme preview": dark} {
+		r, ok := v.Find(label)
+		if !ok || r.H < 20 {
+			t.Fatal("missing terminal preview", label, r)
+		}
+		checkColor(int(r.X+4), int(r.Y+r.H/2), want)
+	}
+	click("Cancel")
+	saved, err := config.Load()
+	if err != nil || saved.TerminalTheme != (config.TerminalTheme{}) || a.terminalTheme.Peek().names != (config.TerminalTheme{}) {
+		t.Fatal("preview changed active settings", saved, err)
+	}
+	open()
+	choose("Light theme", day)
+	choose("Dark theme", night)
+	click("Save")
+	saved, err = config.Load()
+	if err != nil || saved.TerminalTheme != (config.TerminalTheme{Light: day, Dark: night}) || saved.Theme != "system" || a.settingsOpen.Peek() {
+		t.Fatal(saved, err, v.Texts())
+	}
+	for _, want := range []s.Color{light, dark, light} {
+		v.SetDark(want == dark)
+		v.Frame()
+		checkColor(645, 300, want)
+		checkColor(500, 300, want)
+	}
+	if a.active.Peek() != pane || pane.disconnected {
+		t.Fatal("changing terminal theme disrupted session")
+	}
+	restarted := newApp(saved)
+	defer restarted.shutdown()
+	second := ui.NewTesterWith(restarted.view, 650, 400, ui.TesterOptions{Dark: true})
+	defer second.Close()
+	restarted.open(core.Session{Address: "theme"})
+	checkAttachColors(t, second, restarted.active.Peek(), "#123456 #fedcba")
+	open()
+	click("Restore Defaults")
+	click("Save")
+	saved, err = config.Load()
+	if err != nil || saved.TerminalTheme != (config.TerminalTheme{}) || a.terminalTheme.Peek().names != (config.TerminalTheme{}) {
+		t.Fatal("did not restore default terminal theme", saved, err)
 	}
 }
 
@@ -417,7 +573,7 @@ func TestFontsRedrawIndependently(t *testing.T) {
 	console.Frame()
 	beforeUI, beforeTerm := view.Image(), console.Image()
 	cfg.UIWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -427,7 +583,7 @@ func TestFontsRedrawIndependently(t *testing.T) {
 		t.Fatal("UI weight should only change UI glyphs")
 	}
 	cfg.TerminalWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -439,13 +595,13 @@ func TestFontsRedrawIndependently(t *testing.T) {
 		return
 	}
 	cfg.TerminalAntialiased = true
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	console.Frame()
 	thin := console.Image()
 	cfg.TerminalAntialiased, cfg.TerminalThicken = false, true
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	console.Frame()
@@ -491,7 +647,7 @@ func TestTerminalFallback(t *testing.T) {
 	before := v.Image()
 	cols, rows := term.Size()
 	cfg.TerminalFallback = "Songti SC"
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	v.Frame()

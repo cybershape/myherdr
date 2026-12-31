@@ -26,7 +26,10 @@ const (
 	spinnerEclipse
 	spinnerAtom
 	spinnerWave
-	spinnerCount = spinnerWave
+	spinnerTrace
+	spinnerRadar
+	spinnerSlide
+	spinnerCount = spinnerSlide
 )
 
 type agentTime struct {

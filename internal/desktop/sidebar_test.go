@@ -53,7 +53,7 @@ func TestSidebarUIFont(t *testing.T) {
 	custom := cfg.Fonts
 	custom.UIFamily, custom.UISize = "monospace", config.MaxUISize
 	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
-		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 			t.Fatal(err)
 		}
 		v.Frame()
@@ -87,7 +87,7 @@ func TestSessionTooltip(t *testing.T) {
 	item := &a.inventory.Terminals[0]
 	item.Keep = true
 	item.Records = map[string]core.ProgramStatus{"task/call_123": {App: "maki", State: "done", Title: "测试", Msg: "测试"}}
-	const text = "maki Working\n重构左侧栏\n检查交互\nSubtask maki Done · 测试\n\nDirectory    /repo\nTerminal    t1"
+	const text = "重构左侧栏\n检查交互\n\nDirectory    /repo\nTerminal    t1"
 	if got := a.details(*item); got != text {
 		t.Fatalf("unexpected tooltip %q", got)
 	}
@@ -97,7 +97,7 @@ func TestSessionTooltip(t *testing.T) {
 	custom.UIFamily, custom.UISize, custom.UIWeight = "monospace", 17, 700
 	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
 		v.MoveTo(ui.Point{X: 800, Y: 600})
-		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
+		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalTheme, cfg.TerminalNotifications); err != nil {
 			t.Fatal(err)
 		}
 		v.Frame()
@@ -115,6 +115,29 @@ func TestSessionTooltip(t *testing.T) {
 		if !ok || !found || math.Abs(float64(got.W-want.W)) > 0.01 || math.Abs(float64(got.H-want.H)) > 0.01 {
 			t.Fatalf("tooltip %v, expected %v for %+v", got, want, fonts)
 		}
+	}
+}
+
+func TestSidebarDivider(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	v := ui.NewTester(a.view, 800, 400)
+	defer v.Close()
+	for _, theme := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		v.SetDark(theme.Dark)
+		v.Frame()
+		img := v.Image()
+		for x, want := range map[int]s.Color{defaultSidebarWidth - 2: chrome, defaultSidebarWidth - 1: sideDivider, defaultSidebarWidth: terminalBackground} {
+			pixel := img.RGBAAt(x, 380)
+			if got := s.RGB(pixel.R, pixel.G, pixel.B); got != theme.Resolve(want) {
+				t.Fatalf("dark=%v x=%d: got %v, want %v", theme.Dark, x, got, theme.Resolve(want))
+			}
+		}
+	}
+	v.KeyPress(ui.Cmd, ui.KeyB)
+	v.Frame()
+	if img := v.Image(); img.RGBAAt(defaultSidebarWidth-1, 380) != img.RGBAAt(0, 380) {
+		t.Fatal("divider still visible with sidebar hidden")
 	}
 }
 
@@ -282,7 +305,10 @@ func TestSidebarWorkingRotation(t *testing.T) {
 	if initial.Spinner != spinnerComet {
 		t.Fatal("first task should start with Comet")
 	}
-	for i, want := range []uint8{spinnerLoop, spinnerBlocks, spinnerEclipse, spinnerAtom, spinnerWave, spinnerComet} {
+	for i, want := range []uint8{
+		spinnerLoop, spinnerBlocks, spinnerEclipse, spinnerAtom, spinnerWave,
+		spinnerTrace, spinnerRadar, spinnerSlide, spinnerComet,
+	} {
 		second.Status.State = []string{"idle", "done", "blocked", ""}[i%4]
 		a.updateSidebar()
 		second.Status.State = "working"
@@ -329,6 +355,7 @@ func TestSidebarWorkingSpinners(t *testing.T) {
 	for spinner, render := range map[uint8]func(...loading.Options) ui.Element{
 		spinnerComet: loading.Comet, spinnerLoop: nil, spinnerBlocks: loading.Blocks,
 		spinnerEclipse: loading.Eclipse, spinnerAtom: loading.Atom, spinnerWave: loading.Wave,
+		spinnerTrace: loading.Trace, spinnerRadar: loading.Radar, spinnerSlide: loading.Slide,
 	} {
 		for _, reduced := range []bool{false, true} {
 			opts := ui.TesterOptions{Now: time.UnixMilli(100), ReduceMotion: reduced}
@@ -422,6 +449,45 @@ func TestSidebarPulse(t *testing.T) {
 			if slices.Equal(start, idle) || !slices.Equal(idle, v.Image().Pix) {
 				t.Fatal("idle marker should replace the pulse and stay still")
 			}
+		}
+	}
+}
+
+func TestSidebarTitleGap(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	const title = "调整侧栏里长标题的省略号与右边时间标签之间的距离"
+	a.inventory.Terminals[3].Status.Title = title
+	v := ui.NewTester(a.view, 1060, 920)
+	defer v.Close()
+	for _, minutes := range []int{9, 14} {
+		stamp := a.side.Times["t4"]
+		stamp.Since = time.Now().Add(-time.Duration(minutes) * time.Minute)
+		a.side.Times["t4"] = stamp
+		a.changed()
+		v.Frame()
+		text, ok := v.Find(title)
+		value, _ := age(stamp.Since)
+		elapsed, found := v.Find(value)
+		if !ok || !found || text.Y != elapsed.Y {
+			t.Fatalf("missing title or time on same row: %v, %v", text, elapsed)
+		}
+		img := v.Image()
+		left := int(math.Round(float64(text.X)))
+		nearLeft := false
+		for y := int(text.Y); y < int(text.Y+text.H); y++ {
+			for x := left; x < left+3; x++ {
+				if img.RGBAAt(x, y) != img.RGBAAt(left-2, y) {
+					nearLeft = true
+				}
+			}
+		}
+		if !nearLeft {
+			t.Errorf("%s minutes: truncated title is not left aligned", value)
+		}
+		if gap := elapsed.X - text.X - text.W; math.Abs(float64(gap-4)) > 0.5 {
+			t.Errorf("%s minutes: title gap %g, want 4", value, gap)
 		}
 	}
 }

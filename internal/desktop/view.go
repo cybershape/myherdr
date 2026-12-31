@@ -58,7 +58,7 @@ func (a *app) view() {
 					})
 				}
 			})
-			ui.Column().Style(expand, s.Background(terminalBackground), s.Padding(8, 10), s.Overflow(s.Clip)).Children(func() {
+			ui.Column().Style(expand, s.Background(a.terminalBackground), s.Padding(8, 10), s.Overflow(s.Clip)).Children(func() {
 				ui.Dynamic(a.paneView)
 			})
 			ui.Dynamic(a.terminalAlert)
