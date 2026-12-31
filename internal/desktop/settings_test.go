@@ -5,15 +5,85 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"myherdr/internal/config"
+	"myherdr/internal/core"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestAppearanceSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	v := ui.NewTester(a.view, 650, 400)
+	defer v.Close()
+	defer a.shutdown()
+	choose := func(label, action string, want mygo.ThemeSource) {
+		t.Helper()
+		v.KeyPress(ui.Cmd, ui.KeyComma)
+		for _, button := range []string{label, action} {
+			if err := v.Click(button); err != nil {
+				t.Fatal(err, v.Texts())
+			}
+		}
+		saved, err := config.Load()
+		if err != nil || saved.Theme != string(want) || a.theme.Peek() != want || a.settingsOpen.Peek() {
+			t.Fatalf("want %s, got %s, saved %s: %v", want, a.theme.Peek(), saved.Theme, err)
+		}
+	}
+	choose("浅色", "取消", mygo.ThemeSystem)
+	choose("深色", "保存", mygo.ThemeDark)
+	choose("跟随系统", "保存", mygo.ThemeSystem)
+	choose("浅色", "保存", mygo.ThemeLight)
+	choose("恢复默认", "保存", mygo.ThemeSystem)
+}
+
+func TestWindowThemeChange(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(config.Config{HC: exe, Fonts: config.DefaultFonts()})
+	v := ui.NewTester(a.view, 850, 480)
+	defer v.Close()
+	defer a.shutdown()
+	v.SetDark(true)
+	a.open(core.Session{Address: "theme"})
+	pane := a.active.Peek()
+	deadline := time.Now().Add(6 * time.Second)
+	for !strings.Contains(pane.term.Text(), "#10141b #e1e8f2") {
+		v.Frame()
+		if time.Now().After(deadline) {
+			t.Fatalf("attach colors: %q", pane.term.Text())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, dark := range []bool{true, false, true} {
+		v.SetDark(dark)
+		v.Frame()
+		img := v.Image()
+		for _, x := range []int{20, 345, 620} {
+			r, _, _, _ := img.At(x, 300).RGBA()
+			if (r < 0x8000) != dark {
+				t.Fatalf("dark=%t, x=%d, color=%v", dark, x, img.At(x, 300))
+			}
+		}
+		if a.active.Peek() != pane || pane.disconnected {
+			t.Fatal("appearance change disrupted session")
+		}
+	}
+}
 
 func TestFontSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -196,7 +266,7 @@ func TestFontWeightsRedrawIndependently(t *testing.T) {
 	console.Frame()
 	beforeUI, beforeTerm := view.Image(), console.Image()
 	cfg.UIWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -206,7 +276,7 @@ func TestFontWeightsRedrawIndependently(t *testing.T) {
 		t.Fatal("UI weight should only change UI glyphs")
 	}
 	cfg.TerminalWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -252,7 +322,7 @@ func TestTerminalFallback(t *testing.T) {
 	before := v.Image()
 	cols, rows := term.Size()
 	cfg.TerminalFallback = "Songti SC"
-	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
 		t.Fatal(err)
 	}
 	v.Frame()

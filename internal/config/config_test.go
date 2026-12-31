@@ -24,7 +24,7 @@ func TestConfigIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got.SSH != "dev" || got.HC != "" || got.TerminalSize != 17 || got.UISize != 13 || got.UIWeight != 400 || got.TerminalWeight != 400 || got.History != c.History {
+	if err != nil || c.Theme != "system" || got.Theme != "system" || got.SSH != "dev" || got.HC != "" || got.TerminalSize != 17 || got.UISize != 13 || got.UIWeight != 400 || got.TerminalWeight != 400 || got.History != c.History {
 		t.Fatal(got, err)
 	}
 	if err = os.WriteFile(path, []byte(`{`), 0600); err != nil {
@@ -51,37 +51,40 @@ func TestSaveSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 300, TerminalWeight: 600, TerminalFamily: "Menlo", TerminalFallback: "Songti SC", TerminalSize: 16.5}
-	if err := SaveSettings(f, "~/tools/hc"); err != nil {
+	if err := SaveSettings(f, "~/tools/hc", "light"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got.Fonts != f || got.HC != "~/tools/hc" || got.SSH != "dev" {
+	if err != nil || got.Theme != "light" || got.Fonts != f || got.HC != "~/tools/hc" || got.SSH != "dev" {
 		t.Fatal(got, err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(data), `"extra": 1234567890123456789`) {
 		t.Fatalf("lost unknown setting: %s %v", data, err)
 	}
+	if SaveSettings(f, "", "invalid") == nil {
+		t.Fatal("invalid appearance saved")
+	}
 	for _, invalid := range []int{0, 99, 450, 901} {
 		bad := f
 		bad.UIWeight = invalid
-		if SaveSettings(bad, "") == nil {
+		if SaveSettings(bad, "", "system") == nil {
 			t.Fatalf("accepted UI weight %d", invalid)
 		}
 		bad = f
 		bad.TerminalWeight = invalid
-		if SaveSettings(bad, "") == nil {
+		if SaveSettings(bad, "", "system") == nil {
 			t.Fatalf("accepted terminal weight %d", invalid)
 		}
 	}
 	f.UISize = MaxUISize + 1
-	if err := SaveSettings(f, "~/tools/hc"); err == nil {
+	if err := SaveSettings(f, "~/tools/hc", "light"); err == nil {
 		t.Fatal("invalid size saved")
 	}
 	if err := os.WriteFile(path, []byte(`{`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveSettings(DefaultFonts(), ""); err == nil {
+	if err := SaveSettings(DefaultFonts(), "", "dark"); err == nil {
 		t.Fatal("overwrote malformed settings")
 	}
 }

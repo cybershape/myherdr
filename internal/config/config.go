@@ -39,9 +39,14 @@ func (f Fonts) valid() bool {
 		f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize && validWeight(f.TerminalWeight)
 }
 
+func validTheme(theme string) bool {
+	return theme == "system" || theme == "light" || theme == "dark"
+}
+
 type Config struct {
-	HC  string `json:"hc"`
-	SSH string `json:"ssh"`
+	Theme string `json:"theme"`
+	HC    string `json:"hc"`
+	SSH   string `json:"ssh"`
 	Fonts
 	ClipboardWrite bool `json:"clipboard_write"`
 	History        int  `json:"history"`
@@ -62,7 +67,7 @@ func configPath() (string, error) {
 }
 
 func Load() (Config, error) {
-	cfg := Config{Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
+	cfg := Config{Theme: "system", Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
 	path, err := configPath()
 	if err != nil {
 		return cfg, err
@@ -90,6 +95,9 @@ func Load() (Config, error) {
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
+	if !validTheme(cfg.Theme) {
+		return cfg, fmt.Errorf("%s 中的 theme 必须为 system、light 或 dark", path)
+	}
 	if cfg.HC == "hc" {
 		cfg.HC = ""
 	}
@@ -99,7 +107,10 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-func SaveSettings(fonts Fonts, hc string) error {
+func SaveSettings(fonts Fonts, hc, theme string) error {
+	if !validTheme(theme) {
+		return errors.New("外观设置无效")
+	}
 	if !fonts.valid() {
 		return errors.New("字号或字重无效")
 	}
@@ -120,8 +131,9 @@ func SaveSettings(fonts Fonts, hc string) error {
 	}
 	patch, err := json.Marshal(struct {
 		Fonts
-		HC string `json:"hc"`
-	}{fonts, hc})
+		HC    string `json:"hc"`
+		Theme string `json:"theme"`
+	}{fonts, hc, theme})
 	if err != nil {
 		return err
 	}

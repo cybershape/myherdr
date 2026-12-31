@@ -23,16 +23,26 @@ func (a *app) sidebarLayout() sidebarLayout {
 }
 
 var (
-	chrome        = s.Hex("#1e1e1e")
-	raised        = s.Hex("#303030")
-	sideDim       = s.Hex("#b5b5b5")
-	sideText      = s.Hex("#e8e8e8")
-	sideLine      = s.Hex("#646464")
-	sideBlue      = s.Hex("#2fafff")
-	sideRed       = s.Hex("#ff6b55")
+	chrome        = adaptive("#f1f3f6", "#1e1e1e")
+	raised        = adaptive("#e3e7ed", "#303030")
+	sideDim       = adaptive("#505d6d", "#b5b5b5")
+	sideText      = adaptive("#202731", "#e8e8e8")
+	sideLine      = adaptive("#a9b2bf", "#646464")
+	sideBlue      = adaptive("#075fae", "#2fafff")
+	sideRed       = adaptive("#b12b19", "#ff6b55")
+	sideGreen     = adaptive("#116c33", "#44bc44")
+	sideIdle      = adaptive("#404d5f", "#d0d0d0")
+	sideActive    = adaptive("#d1dce9", "#535353")
+	sideOffline   = adaptive("#fae7e4", "#402a26")
+	badgeText     = adaptive("#ffffff", "#000000")
 	sideHover     = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(raised)))
-	machineColors = []string{"#00d3d0", "#d0bc00", "#2fafff", "#feacd0", "#44bc44", "#ff5f59", "#4ae2f0", "#fec43f", "#79a8ff", "#b6a0ff", "#70b900", "#ff6b55"}
-	avatarColors  = []string{"#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a"}
+	machineColors = []s.Color{
+		adaptive("#006d6b", "#00d3d0"), adaptive("#796300", "#d0bc00"), sideBlue,
+		adaptive("#993267", "#feacd0"), sideGreen, adaptive("#ac2924", "#ff5f59"),
+		adaptive("#006a79", "#4ae2f0"), adaptive("#875000", "#fec43f"), adaptive("#315eac", "#79a8ff"),
+		adaptive("#6541ad", "#b6a0ff"), adaptive("#406b00", "#70b900"), sideRed,
+	}
+	avatarColors = []string{"#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a"}
 )
 
 func (a *app) sidebar() {
@@ -208,7 +218,7 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 	}
 	bg, color := raised, sideDim
 	if key == "away" {
-		bg, color = s.Hex("#402a26"), sideRed
+		bg, color = sideOffline, sideRed
 	}
 	folded := a.side.Folded[key]
 	ui.Column().Style(s.Background(bg), s.MarginTop(4*a.unit), s.Radius(6*a.unit), s.NoShrink(true)).Children(func() {
@@ -240,7 +250,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 			name, glyph = a.client.SSH, "server"
 		}
 	}
-	color := s.Hex(machineColors[(1+slices.Index(a.side.Machines, m.Name))%len(machineColors)])
+	color := machineColors[(1+slices.Index(a.side.Machines, m.Name))%len(machineColors)]
 	connected := m.State == "connected" && !m.away
 	add := func() { a.newSpace(m.Name, "") }
 	if header {

@@ -60,6 +60,12 @@ func (s *Stream) AttachError() error {
 	}
 }
 
+func (s *Stream) SetColors(background, foreground string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.options.Background, s.options.Foreground = background, foreground
+}
+
 func (s *Stream) attachParams() map[string]any {
 	return map[string]any{
 		"terminal": s.address, "cols": s.grid.cols, "rows": s.grid.rows, "history": s.options.History,

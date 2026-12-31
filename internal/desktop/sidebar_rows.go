@@ -102,7 +102,7 @@ func (a sidebarLayout) centerIcon(size float32) ui.Element {
 	return ui.Row().Style(s.Width(size*a.unit), s.Height(size*a.unit), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
 }
 func (a sidebarLayout) badge(index int, mod string, size float32) {
-	a.centerIcon(size).Style(s.Background(sideBlue), s.Radius(4*a.unit), s.TextColor(s.Hex("#000000")), s.FontWeight(s.Bold)).Label(fmt.Sprintf("%s+%d", mod, index)).Children(func() { ui.Text(fmt.Sprint(index)) })
+	a.centerIcon(size).Style(s.Background(sideBlue), s.Radius(4*a.unit), s.TextColor(badgeText), s.FontWeight(s.Bold)).Label(fmt.Sprintf("%s+%d", mod, index)).Children(func() { ui.Text(fmt.Sprint(index)) })
 }
 func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) {
 	key := "space/" + w.key.String()
@@ -172,9 +172,9 @@ func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) 
 				})
 			}
 			if w.count > 0 {
-				c := sideLine
+				c := sideDim
 				if folded {
-					c = sideDim
+					c = sideText
 				}
 				ui.Text(fmt.Sprint(w.count)).Style(s.NoShrink(true), s.TextColor(c))
 			}
@@ -206,7 +206,7 @@ func (a sidebarLayout) gitTail(w *sideSpace, nested bool) {
 			ui.Text(strings.Join(names, " · ")).Style(single)
 		}
 		if r.Ahead > 0 {
-			ui.Text(fmt.Sprintf("↑%d", r.Ahead)).Style(s.TextColor(s.Hex("#44bc44")), s.NoShrink(true))
+			ui.Text(fmt.Sprintf("↑%d", r.Ahead)).Style(s.TextColor(sideGreen), s.NoShrink(true))
 		}
 		if r.Behind > 0 {
 			ui.Text(fmt.Sprintf("↓%d", r.Behind)).Style(s.TextColor(sideRed), s.NoShrink(true))
@@ -236,7 +236,7 @@ func (a sidebarLayout) statusMark(state string) {
 		case "blocked":
 			a.centerIcon(14).Style(s.Background(s.Hex("#ff6b5526")), s.Radius(4*a.unit), s.TextColor(sideRed), s.FontWeight(s.Bold)).Children(func() { ui.Text("!") })
 		case "done":
-			a.centerIcon(7).Style(s.Radius(4*a.unit), s.Background(s.Hex("#44bc44")))
+			a.centerIcon(7).Style(s.Radius(4*a.unit), s.Background(sideGreen))
 		default:
 			a.centerIcon(7).Style(s.Radius(4*a.unit), s.BorderWidth(1.5*a.unit), s.BorderColor(s.Hex("#989898")))
 		}
@@ -268,7 +268,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	folded := a.side.Folded[key]
 	color := sideText
 	if !on && (child || t.agents != 1 || t.state == "idle") {
-		color = s.Hex("#d0d0d0")
+		color = sideIdle
 	}
 	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() { a.openRow(t) })
 	if len(t.panes) > 1 {
@@ -289,7 +289,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 			row.Style(s.Background(s.Hex(tint+"1f")), s.Hover(s.Background(s.Hex(tint+"2e"))))
 		}
 	} else if on {
-		row.Style(s.Background(s.Hex("#535353")))
+		row.Style(s.Background(sideActive))
 	} else {
 		row.Style(sideHover)
 	}

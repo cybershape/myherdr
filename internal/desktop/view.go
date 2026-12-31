@@ -52,7 +52,7 @@ func (a *app) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), a.uiFont(), s.Align(s.Stretch)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background), s.TextColor(foreground), a.uiFont(), s.Align(s.Stretch)).Children(func() {
 		ui.Dynamic(func() {
 			if !a.sidebarHidden.Get() {
 				ui.Column().Style(s.Width(340), s.MaxWidth(s.Percent(55)), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)

@@ -9,10 +9,12 @@ import (
 	"myherdr/internal/config"
 	"myherdr/internal/core"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
 type app struct {
+	theme          *ui.Signal[mygo.ThemeSource]
 	fonts          *ui.Signal[config.Fonts]
 	settingsOpen   *ui.Signal[bool]
 	clipboardWrite bool
@@ -64,7 +66,12 @@ type sidebarRuntime struct {
 
 func newApp(cfg config.Config) *app {
 	ctx, cancel := context.WithCancel(context.Background())
+	theme := mygo.ThemeSource(cfg.Theme)
+	if theme == "" {
+		theme = mygo.ThemeSystem
+	}
 	return &app{
+		theme:          ui.NewSignal(theme),
 		fonts:          ui.NewSignal(cfg.Fonts),
 		settingsOpen:   ui.NewSignal(false),
 		clipboardWrite: cfg.ClipboardWrite,

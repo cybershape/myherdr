@@ -87,6 +87,7 @@ func fakeCore() {
 				Labels                  map[string]string
 				Cols, Rows              int
 				Keep                    bool
+				Display                 struct{ Bg, Fg string }
 			}
 		}
 		if json.Unmarshal(p, &req) != nil {
@@ -156,6 +157,9 @@ func fakeCore() {
 				return
 			}
 			w.Send(0, protocol.Data, []byte(`{"result":{"channel":9}}`))
+			if req.Params.Terminal == "theme" {
+				w.Send(9, protocol.Data, []byte(req.Params.Display.Bg+" "+req.Params.Display.Fg+"\r\n"))
+			}
 			w.Send(9, protocol.Data, []byte("connected to "+req.Params.Terminal+"\r\n$ "))
 			for {
 				ch, kind, p, err := w.Receive()

@@ -7,7 +7,6 @@ import (
 	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/plugins/terminal"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,22 +110,18 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		})
 	}
 	conn := a.client.NewStream(a.ctx, item.Address, core.AttachOptions{
-		History: a.history, Background: background, Foreground: foreground,
+		History: a.history,
 		CanRepaint: func() bool {
 			v := t.term.Viewport()
 			return !v.Alt && v.AtBottom && v.Total-v.Rows <= a.history
 		},
 	})
-	theme := terminal.DarkTheme()
-	theme.Background = s.Hex(background)
-	theme.Foreground = s.Hex(foreground)
-	theme.Cursor = accent
 	term, err := terminal.New(terminal.Options{
 		Conn: &progressConn{Stream: conn, onProgress: func(value string) {
 			update(func() { t.progress = value })
 		}},
-		Theme:            theme,
-		DarkTheme:        theme,
+		Theme:            lightTerminal,
+		DarkTheme:        darkTerminal,
 		NoClipboardWrite: !a.clipboardWrite,
 		ClipboardRead:    terminal.ClipboardDeny,
 		Font:             terminalFont(a.fonts.Peek()),

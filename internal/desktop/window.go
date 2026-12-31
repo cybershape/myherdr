@@ -11,8 +11,8 @@ import (
 )
 
 func Run(cfg config.Config) error {
+	mygo.Theme.SetSource(mygo.ThemeSource(cfg.Theme))
 	mygo.App.WhenReady(func() {
-		mygo.Theme.SetSource(mygo.ThemeDark)
 		a := newApp(cfg)
 		a.loadSidebar()
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
@@ -27,6 +27,11 @@ func Run(cfg config.Config) error {
 			{Role: mygo.RoleWindowMenu},
 		}))
 		opts := mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(func() {
+			ui.Watch(a.theme.Get, func(source, _ mygo.ThemeSource) {
+				if source != mygo.Theme.Source() {
+					mygo.Theme.SetSource(source)
+				}
+			})
 			a.view()
 			a.refresh()
 			go a.refreshPeriodically(cfg.RefreshSeconds)

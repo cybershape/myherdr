@@ -7,6 +7,7 @@ import (
 	"myherdr/internal/config"
 	"myherdr/internal/core"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -37,7 +38,9 @@ func terminalFont(f config.Fonts) terminal.Font {
 
 func (a *app) showSettings() { a.settingsOpen.Set(true) }
 
-func (a *app) saveSettings(f config.Fonts, hc string) error {
+var themeSources = []mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}
+
+func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource) error {
 	hc = strings.TrimSpace(hc)
 	if hc == "hc" {
 		hc = ""
@@ -47,9 +50,10 @@ func (a *app) saveSettings(f config.Fonts, hc string) error {
 			return err
 		}
 	}
-	if err := config.SaveSettings(f, hc); err != nil {
+	if err := config.SaveSettings(f, hc, string(theme)); err != nil {
 		return err
 	}
+	a.theme.Set(theme)
 	if a.client.HC != hc {
 		a.client.HC = hc
 		if a.client.SSH == "" && a.watchCtx != nil {
@@ -120,13 +124,14 @@ func (p fontPicker) row(title string, names []string, weight *ui.Signal[string],
 }
 
 func fontPreview(sample string, family func() string, weight *ui.Signal[string], size *ui.Signal[float64]) {
-	ui.Row().Style(s.Height(38), s.Align(s.Center), s.Background(s.Hex(background)), s.Radius(7), s.Padding(0, 14), s.Overflow(s.Clip)).Children(func() {
-		ui.Text(sample).Style(s.Font(family), s.FontSize(size), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(weight)) }), s.TextColor(s.Hex(foreground)), single)
+	ui.Row().Style(s.Height(38), s.Align(s.Center), s.Background(background), s.Radius(7), s.Padding(0, 14), s.Overflow(s.Clip)).Children(func() {
+		ui.Text(sample).Style(s.Font(family), s.FontSize(size), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(weight)) }), s.TextColor(foreground), single)
 	})
 }
 
 func (a *app) settingsDialog(dialog ui.Element) {
 	zoomShortcuts()
+	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
 	hc := ui.NewSignal(a.client.HC)
 	current := a.fonts.Peek()
 	interfaceFont := newFontPicker(current.UIFamily, "系统默认")
@@ -144,32 +149,31 @@ func (a *app) settingsDialog(dialog ui.Element) {
 		}
 	}
 	problem := ui.NewSignal("")
-	dialog.Label("设置").Style(s.Width(588), s.Padding(16), s.Gap(7), s.Background(panel), s.TextColor(s.Hex(foreground)), a.uiFont(), s.FontSize(13))
+	dialog.Label("设置").Style(s.Width(588), s.Padding(16), s.Gap(7), s.Background(panel), s.TextColor(foreground), a.uiFont(), s.FontSize(13))
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
 		ui.Text("设置").Style(expand, s.FontSize(18), s.FontWeight(s.Semibold))
+		ui.Text("外观").Style(s.TextColor(muted), s.MarginRight(10))
+		ui.Segmented(appearance, "跟随系统", "浅色", "深色").Label("外观")
+	})
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		hint := "hc 留空时先查 ~/.local/bin，再查 PATH"
 		if a.client.SSH != "" {
 			hint = "SSH 连接使用远端 hc，本机路径仅对本地连接生效"
 		}
-		ui.Text(hint).Style(s.TextColor(muted), s.FontSize(12))
-	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.Text("本机 hc").Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
-		placeholder := ui.NewSignal("")
-		detect := func() {
+		ui.Text("本机 hc").Tooltip(hint).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
+		detect := func() string {
 			path, err := core.ResolveHC("")
 			if err != nil {
-				placeholder.Set("未找到 hc，请填写可执行文件路径")
-			} else {
-				placeholder.Set("自动检测 · " + path)
+				return "未找到 hc，请填写可执行文件路径"
 			}
+			return "自动检测 · " + path
 		}
-		detect()
-		ui.TextInput(hc).Placeholder(placeholder).Label("hc 路径").Style(expand)
+		placeholder := ui.NewSignal(detect())
+		ui.TextInput(hc).Placeholder(placeholder).Label("hc 路径").Tooltip(hint).Style(expand)
 		ui.Button("自动检测").OnClick(func() {
 			hc.Set("")
 			problem.Set("")
-			detect()
+			placeholder.Set(detect())
 		})
 	})
 	interfaceFont.row("界面字体", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
@@ -188,6 +192,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 		ui.Button("恢复默认").OnClick(func() {
 			hc.Set("")
 			problem.Set("")
+			appearance.Set(0)
 			defaults := config.DefaultFonts()
 			interfaceFont.choice.Set(interfaceFont.defaultName)
 			consoleFont.choice.Set(consoleFont.defaultName)
@@ -199,12 +204,12 @@ func (a *app) settingsDialog(dialog ui.Element) {
 		})
 		ui.Box().Style(expand)
 		ui.Button("取消").OnClick(func() { a.settingsOpen.Set(false) })
-		ui.PrimaryButton("保存").Style(s.Background(accent), s.TextColor(s.Hex(background))).OnClick(func() {
+		ui.PrimaryButton("保存").Style(s.Background(accent), s.TextColor(background)).OnClick(func() {
 			err := a.saveSettings(config.Fonts{
 				UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: fontWeight(uiWeight),
 				TerminalFamily: consoleFont.family(), TerminalSize: float32(terminalSize.Peek()),
 				TerminalFallback: fallback.family(), TerminalWeight: fontWeight(terminalWeight),
-			}, hc.Peek())
+			}, hc.Peek(), themeSources[appearance.Peek()])
 			if err != nil {
 				problem.Set(err.Error())
 				return
