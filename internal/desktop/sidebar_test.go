@@ -72,6 +72,67 @@ func TestSidebarUIFont(t *testing.T) {
 	}
 }
 
+func TestSidebarWidth(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() (*app, *ui.Tester) {
+		a := newApp(cfg)
+		a.loadSidebar()
+		sidebarFixture(a)
+		v := ui.NewTester(a.view, 1280, 800)
+		t.Cleanup(a.shutdown)
+		t.Cleanup(v.Close)
+		return a, v
+	}
+	check := func(v *ui.Tester, want float32) {
+		t.Helper()
+		v.Frame()
+		row, ok := v.Find("本机 / myherdr")
+		if got := row.W + 2*row.X; !ok || got < want-1 || got > want+1 {
+			t.Fatalf("sidebar width %g, want %g", got, want)
+		}
+	}
+	a, v := open()
+	check(v, 340)
+	v.SetZoom(1.5)
+	check(v, 510)
+	v.PressButton(ui.Point{X: 510, Y: 250}, 0, 1)
+	v.MoveTo(ui.Point{X: 570, Y: 250})
+	check(v, 570)
+	v.MoveTo(ui.Point{X: 630, Y: 250})
+	v.ReleaseButton(ui.Point{X: 630, Y: 250}, 0)
+	check(v, 630)
+	v.Advance(250 * time.Millisecond)
+	b, restored := open()
+	if b.side.Width != 420 || a.actionErr != "" {
+		t.Fatalf("restored width %g, save error %s", b.side.Width, a.actionErr)
+	}
+	check(restored, 420)
+	v.Key(ui.Cmd, ui.Key0)
+	check(v, 420)
+	v.KeyPress(ui.Cmd, ui.KeyB)
+	v.KeyPress(ui.Cmd, ui.KeyB)
+	check(v, 420)
+	v.Resize(650, 600)
+	check(v, 357.5)
+	v.Resize(1280, 800)
+	check(v, 420)
+	v.SetZoom(0.8)
+	check(v, 336)
+	v.Drag(ui.Point{X: 336, Y: 280}, ui.Point{X: 60, Y: 280})
+	check(v, 160)
+	p := ui.Point{X: 160, Y: 280}
+	v.PressButton(p, 0, 2)
+	v.ReleaseButton(p, 0)
+	check(v, 272)
+	if a.side.Width != defaultSidebarWidth {
+		t.Fatal("double click did not reset saved width")
+	}
+}
+
 func TestSidebarSpacing(t *testing.T) {
 	a := newApp(config.Config{Fonts: config.DefaultFonts()})
 	defer a.shutdown()

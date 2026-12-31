@@ -284,6 +284,12 @@ func TestSplitPanes(t *testing.T) {
 	if c, _ := first.term.Size(); c != focusedCols || a.active.Peek() != first {
 		t.Fatal("reset did not restore the focused terminal")
 	}
+	v.Drag(ui.Point{X: 340, Y: 300}, ui.Point{X: 440, Y: 300})
+	v.Frame()
+	checkLayout()
+	if c, _ := first.term.Size(); c >= focusedCols || !first.view.Focused() {
+		t.Fatalf("sidebar drag: width=%g, left=%v, cols=%d -> %d, focus=%v", a.side.Width, bounds("t2"), focusedCols, c, first.view.Focused())
+	}
 	v.Type("only-here")
 	wait(func() bool { return strings.Contains(first.term.Text(), "only-here") })
 	if strings.Contains(a.find("t2").term.Text(), "only-here") || strings.Contains(a.find("t3").term.Text(), "only-here") {

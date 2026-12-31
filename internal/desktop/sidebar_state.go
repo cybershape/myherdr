@@ -21,7 +21,11 @@ type agentTime struct {
 	State string
 	Since time.Time
 }
+
+const defaultSidebarWidth = 340
+
 type sidebarState struct {
+	Width            float32
 	Folded, Closed   map[string]bool
 	Names            map[string]string
 	Order            map[string][]string
@@ -32,7 +36,12 @@ type sidebarState struct {
 }
 
 func newSidebarState() sidebarState {
-	return sidebarState{Folded: map[string]bool{}, Closed: map[string]bool{}, Names: map[string]string{}, Order: map[string][]string{}, Colors: map[string]int{}, Times: map[string]agentTime{}}
+	return sidebarState{
+		Width:  defaultSidebarWidth,
+		Folded: map[string]bool{}, Closed: map[string]bool{},
+		Names: map[string]string{}, Order: map[string][]string{},
+		Colors: map[string]int{}, Times: map[string]agentTime{},
+	}
 }
 func (k spaceKey) String() string { return k.host + "/" + k.id }
 

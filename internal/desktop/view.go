@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"path/filepath"
+	"time"
 
 	"myherdr/internal/core"
 
@@ -52,14 +53,10 @@ func (a *app) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background), s.TextColor(foreground), a.uiFont(), s.Align(s.Stretch)).Children(func() {
-		ui.Dynamic(func() {
-			if !a.sidebarHidden.Get() {
-				ui.Column().Style(s.Width(340), s.MaxWidth(s.Percent(55)), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
-			} else {
-				a.sidebarLayout().sidebarList()
-			}
-		})
+	width := ui.NewSignal(a.side.Width)
+	split := ui.Split(width, func() {
+		ui.Column().Style(expand, s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
+	}, func() {
 		ui.Column().Style(expand, s.Overflow(s.Clip)).Children(func() {
 			ui.Dynamic(func() {
 				if a.sidebarHidden.Get() {
@@ -74,6 +71,29 @@ func (a *app) view() {
 			})
 			ui.Dynamic(a.terminalAlert)
 		})
+	})
+	split.Collapsed(a.sidebarHidden).Gap(0).Handle(10).Reset(defaultSidebarWidth).Label("侧栏宽度")
+	split.LimitsFunc(func(room float32) ui.SplitLimits {
+		limit := room * 0.55
+		return ui.SplitLimits{FirstMin: min(200, limit), FirstMax: limit}
+	})
+	split.Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background), s.TextColor(foreground), a.uiFont())
+	var cancelSave func()
+	split.OnChange(func() {
+		a.side.Width = width.Peek()
+		c := ui.Current()
+		if p := a.active.Peek(); p != nil && !c.KeyDown(ui.KeyLeft) && !c.KeyDown(ui.KeyRight) {
+			p.view.Focus()
+		}
+		if cancelSave != nil {
+			cancelSave()
+		}
+		cancelSave = c.After(200*time.Millisecond, a.saveSidebar)
+	})
+	ui.OnCleanup(func() {
+		if cancelSave != nil {
+			cancelSave()
+		}
 	})
 	ui.Dialog(a.settingsOpen, a.settingsDialog)
 	ui.Dialog(a.spaceDialogOpen, a.spaceDialog)
