@@ -1,0 +1,147 @@
+package desktop
+
+import (
+	"path/filepath"
+	"strings"
+
+	"myherdr/internal/core"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *app) hostName(host string) string {
+	if host != "" {
+		return host
+	}
+	if a.client.SSH != "" {
+		return a.client.SSH
+	}
+	return "本机"
+}
+
+func (a *app) currentHost() string {
+	if t := a.active.Peek(); t != nil {
+		return t.Host()
+	}
+	return ""
+}
+
+func action(text, label string, fn func()) {
+	ui.Row().Style(s.Width(28), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), clickable).Label(label).Tooltip(label).Role(ui.RoleButton).OnClick(fn).Children(func() {
+		ui.Text(text).Style(s.FontSize(18), s.TextColor(muted))
+	})
+}
+
+func (a *app) view() {
+	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
+	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
+	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
+	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.cycle(-1) })
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.cycle(1) })
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), s.Font(func() string { return a.fonts.Get().UIFamily }), a.uiSize(0), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Width(254), s.NoShrink(true), s.Background(panel), s.BorderColor(border), s.BorderWidth(0, 1, 0, 0)).Children(a.sidebar)
+		ui.Column().Style(expand, s.Overflow(s.Clip)).Children(func() {
+			ui.Row().Style(s.Height(46), s.NoShrink(true), s.Align(s.Center), s.Background(panel), s.Padding(0, 8), s.Gap(4)).Children(func() {
+				ui.Row().Style(expand, s.Overflow(s.ScrollX), s.Height(s.Fill), s.Align(s.End), s.Gap(3)).Children(func() { ui.Dynamic(a.tabBar) })
+				action("+", "在当前机器新建终端", func() { a.create(a.currentHost()) })
+			})
+			ui.Column().Style(expand, s.Padding(8, 10), s.Overflow(s.Clip)).Children(func() {
+				ui.Dynamic(func() {
+					t := a.active.Get()
+					if t == nil {
+						a.empty()
+						return
+					}
+					a.focused = terminal.View(t.term).Style(s.Width(s.Fill), s.Height(s.Fill))
+					a.focused.Focus()
+				})
+			})
+			ui.Row().Style(s.Height(32), s.NoShrink(true), s.Background(panel), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), a.uiSize(-1), s.TextColor(muted)).Children(func() { ui.Dynamic(a.status) })
+		})
+	})
+	ui.Dialog(a.settingsOpen, a.settingsDialog)
+}
+
+func dot(color s.Color) {
+	ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(color))
+}
+
+func (a *app) tabBar() {
+	a.revision.Get()
+	active := a.active.Get()
+	for _, t := range a.tabs {
+		bg := panel
+		color := muted
+		if active == t {
+			bg = s.Hex(background)
+			color = accent
+		}
+		if t.disconnected {
+			color = warning
+		}
+		row := ui.Row().Style(s.Width(186), s.NoShrink(true), s.Height(38), s.Radius(7, 7, 0, 0), s.Padding(0, 4, 0, 10), s.Background(bg), s.Align(s.Center), s.Gap(4))
+		row.Children(func() {
+			ui.Row().Style(expand, s.Height(s.Fill), s.Align(s.Center), s.Gap(8), clickable).Label("切换 " + t.Address).Tooltip(t.Address + "  " + sessionLabel(t.Session)).Role(ui.RoleButton).OnClick(func() { a.activate(t) }).Children(func() {
+				dot(color)
+				ui.Text(sessionLabel(t.Session)).Style(single, expand)
+				ui.Text(t.Address).Style(single, s.MaxWidth(72), a.uiSize(-2), s.TextColor(color))
+			})
+			action("×", "关闭标签 "+t.Address, func() { a.closeTab(t) })
+		})
+		if t == active {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	}
+}
+
+func (a *app) empty() {
+	ui.Column().Style(expand, s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
+		ui.Text(">_").Style(s.FontSize(34), s.FontWeight(s.Bold), s.TextColor(accent))
+		ui.Text("选择左侧会话打开终端").Style(a.uiSize(3), s.FontWeight(s.Medium))
+		ui.Text("关闭标签后，会话仍在 Core 上运行").Style(s.TextColor(muted))
+		ui.Row().Style(s.Padding(9, 16), s.Radius(7), s.Background(selected), clickable).Label("新建终端").Role(ui.RoleButton).OnClick(func() { a.create("") }).Children(func() { ui.Text("+  在" + a.hostName("") + "新建终端").Style(s.TextColor(accent)) })
+	})
+}
+
+func (a *app) status() {
+	a.revision.Get()
+	t := a.active.Get()
+	switch {
+	case a.actionErr != "" || a.listErr != "":
+		problem := a.actionErr
+		if problem == "" {
+			problem = a.listErr
+		}
+		ui.Text(problem).Style(single, expand, s.TextColor(warning)).Tooltip(problem)
+		action("↻", "重新刷新", func() { a.actionErr = ""; a.refresh(); a.changed() })
+	case a.creating:
+		ui.Text("正在新建终端…")
+	case t != nil && t.disconnected:
+		ui.Text("会话已断开  "+t.problem).Style(single, expand, s.TextColor(warning)).Tooltip(t.problem)
+		ui.Text("重新连接").Style(s.TextColor(accent), clickable).OnClick(func() { a.open(t.Session) })
+	case t != nil:
+		address := t.Address
+		if t.Host() == "" {
+			address = a.hostName("") + "/" + address
+		}
+		ui.Text(address).Style(single, s.MaxWidth(200), s.TextColor(accent)).Tooltip(address)
+		ui.Text(t.Directory()).Style(single, expand).Tooltip(t.Directory())
+	default:
+		ui.Text("herdr-core")
+	}
+}
+
+func sessionLabel(s core.Session) string {
+	for _, text := range []string{s.Name, s.Title, s.Foreground.Name} {
+		if v := strings.TrimSpace(text); v != "" {
+			return strings.Join(strings.Fields(v), " ")
+		}
+	}
+	if len(s.Argv) > 0 {
+		return filepath.Base(s.Argv[0])
+	}
+	return s.Address
+}

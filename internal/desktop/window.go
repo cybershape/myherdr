@@ -1,0 +1,44 @@
+package desktop
+
+import (
+	"time"
+
+	"myherdr/internal/config"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func Run(cfg config.Config) error {
+	mygo.App.WhenReady(func() {
+		mygo.Theme.SetSource(mygo.ThemeDark)
+		a := newApp(cfg)
+		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+			{Role: mygo.RoleAppMenu},
+			{Label: "终端", Submenu: []*mygo.MenuItem{
+				{Label: "新建终端", Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.create(a.currentHost()) }},
+				{Label: "关闭标签", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { a.closeTab(a.active.Peek()) }},
+				{Label: "刷新会话", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) { a.refresh() }},
+				{Label: "字体设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.showSettings() }},
+			}},
+			{Role: mygo.RoleEditMenu},
+			{Role: mygo.RoleWindowMenu},
+		}))
+		w := mygo.NewWindow(mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(a.view)})
+		w.OnClosed(func() { a.shutdown(); mygo.App.Quit() })
+		a.refresh()
+		go func() {
+			timer := time.NewTicker(time.Duration(cfg.RefreshSeconds) * time.Second)
+			defer timer.Stop()
+			for {
+				select {
+				case <-a.ctx.Done():
+					return
+				case <-timer.C:
+					a.post(a.refresh)
+				}
+			}
+		}()
+	})
+	return mygo.App.Run()
+}

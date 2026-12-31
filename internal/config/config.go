@@ -1,0 +1,128 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	MinUISize       = 10
+	MaxUISize       = 20
+	MinTerminalSize = 6
+	MaxTerminalSize = 72
+)
+
+type Fonts struct {
+	UIFamily       string  `json:"ui_font_family"`
+	UISize         float32 `json:"ui_font_size"`
+	TerminalFamily string  `json:"font_family"`
+	TerminalSize   float32 `json:"font_size"`
+}
+
+func DefaultFonts() Fonts { return Fonts{UISize: 13, TerminalSize: 14} }
+
+func (f Fonts) valid() bool {
+	return f.UISize >= MinUISize && f.UISize <= MaxUISize && f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize
+}
+
+type Config struct {
+	HC  string `json:"hc"`
+	SSH string `json:"ssh"`
+	Fonts
+	History        int `json:"history"`
+	RefreshSeconds int `json:"refresh_seconds"`
+}
+
+func configPath() (string, error) {
+	root := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(root) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		root = filepath.Join(home, ".config")
+	}
+	dir := filepath.Join(root, "myherdr")
+	return filepath.Join(dir, "config.json"), nil
+}
+
+func Load() (Config, error) {
+	cfg := Config{HC: "hc", Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
+	path, err := configPath()
+	if err != nil {
+		return cfg, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return cfg, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		data, err = json.MarshalIndent(cfg, "", "  ")
+		if err != nil {
+			return cfg, err
+		}
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return cfg, err
+		}
+		_, err = f.Write(append(data, '\n'))
+		closeErr := f.Close()
+		return cfg, errors.Join(err, closeErr)
+	}
+	if err != nil {
+		return cfg, err
+	}
+	if err = json.Unmarshal(data, &cfg); err != nil {
+		return cfg, fmt.Errorf("%s: %w", path, err)
+	}
+	if cfg.HC == "" || !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
+		return cfg, fmt.Errorf("%s 中的 hc、ssh、字号、历史行数或刷新周期无效", path)
+	}
+	return cfg, nil
+}
+
+func SaveFonts(fonts Fonts) error {
+	if !fonts.valid() {
+		return errors.New("字体大小超出范围")
+	}
+	path, err := configPath()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if fields == nil {
+		return errors.New("配置文件应为 JSON 对象")
+	}
+	patch, err := json.Marshal(fonts)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(patch, &fields); err != nil {
+		return err
+	}
+	data, err = json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(append(data, '\n'))
+	if err := errors.Join(writeErr, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
