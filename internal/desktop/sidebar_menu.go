@@ -52,8 +52,9 @@ func (a *app) spaceDialog(dialog ui.Element) {
 			if value == "" && action != "Remove worktree" {
 				return
 			}
+			client := a.client
 			go func() {
-				cwd, err := a.client.Worktree(a.ctx, w.key.host, w.repo, action, value)
+				cwd, err := client.Worktree(a.ctx, w.key.host, w.repo, action, value)
 				a.post(func() {
 					if a.ctx.Err() != nil {
 						return

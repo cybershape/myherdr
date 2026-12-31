@@ -21,7 +21,7 @@ func Run(cfg config.Config) error {
 				{Label: "新建终端", Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.create(a.currentHost()) }},
 				{Label: "关闭标签", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { a.closeTab(a.active.Peek()) }},
 				{Label: "刷新会话", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) { a.refresh() }},
-				{Label: "字体设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.showSettings() }},
+				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.showSettings() }},
 			}},
 			{Role: mygo.RoleEditMenu},
 			{Role: mygo.RoleWindowMenu},

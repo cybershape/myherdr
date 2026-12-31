@@ -1,10 +1,17 @@
 package desktop
 
 import (
+	"bytes"
+	"net"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"myherdr/internal/config"
 
+	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,9 +59,10 @@ func TestFontSettings(t *testing.T) {
 	}
 	choose("界面字体", regular)
 	choose("终端字体", mono)
+	choose("终端回退字体", regular)
 	click("保存")
 	got, err := config.Load()
-	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.UISize != 14 || got.TerminalSize != 13 || got.Fonts != a.fonts.Peek() {
+	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.TerminalFallback != regular || got.UISize != 14 || got.TerminalSize != 13 || got.Fonts != a.fonts.Peek() {
 		t.Fatal(got, err)
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
@@ -72,4 +80,129 @@ func TestFontSettings(t *testing.T) {
 		t.Fatal("failed save changed fonts or dismissed dialog")
 	}
 	click("取消")
+}
+
+func TestHCSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "")
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, filepath.Join(home, "test hc")); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	v := ui.NewTesterWith(a.view, 650, 400, ui.TesterOptions{Dark: true})
+	defer v.Close()
+	defer a.shutdown()
+	click := func(label string) {
+		t.Helper()
+		if err := v.Click(label); err != nil {
+			t.Fatalf("%v %v", err, v.Texts())
+		}
+	}
+	a.refresh()
+	initial := a.watchCtx
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("hc 路径")
+	v.Type("~/missing")
+	click("保存")
+	if !a.settingsOpen.Peek() || initial.Err() != nil || a.client.HC != "" {
+		t.Fatal("invalid path changed connection")
+	}
+	click("自动检测")
+	click("hc 路径")
+	v.Type("~/test hc")
+	click("保存")
+	got, err := config.Load()
+	if err != nil || got.HC != "~/test hc" || a.client.HC != got.HC || initial.Err() == nil || a.settingsOpen.Peek() {
+		t.Fatal(got, err, v.Texts())
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for a.refreshing || a.terminalRevision == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("did not reconnect", a.listErr, v.Texts())
+		}
+		time.Sleep(10 * time.Millisecond)
+		v.Frame()
+	}
+	if a.listErr != "" || !v.HasText("本地开发") {
+		t.Fatal(a.listErr, v.Texts())
+	}
+	local := filepath.Join(home, ".local", "bin", "hc")
+	if err := os.MkdirAll(filepath.Dir(local), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, local); err != nil {
+		t.Fatal(err)
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("自动检测")
+	click("取消")
+	if a.client.HC != got.HC {
+		t.Fatal("cancel changed hc")
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("自动检测")
+	click("保存")
+	got, err = config.Load()
+	if err != nil || got.HC != "" || a.client.HC != "" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestTerminalFallback(t *testing.T) {
+	if got := terminalFamily("", "Songti SC"); got != "monospace, Songti SC" {
+		t.Fatal(got)
+	}
+	if got := terminalFamily("Menlo", "Menlo"); got != "Menlo" {
+		t.Fatal(got)
+	}
+	available := map[string]bool{}
+	for _, f := range ui.FontFamilies() {
+		available[f.Name] = true
+	}
+	if !available["PingFang SC"] || !available["Songti SC"] {
+		t.Skip("requires PingFang SC and Songti SC")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.TerminalFallback = "PingFang SC"
+	a := newApp(cfg)
+	defer a.shutdown()
+	conn, peer := net.Pipe()
+	defer peer.Close()
+	term, err := terminal.New(terminal.Options{Conn: conn, Font: terminalFont(cfg.Fonts)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.panes["test"] = &terminalPane{term: term}
+	v := ui.NewTester(func() { terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)) }, 320, 80)
+	defer v.Close()
+	term.Feed([]byte("\x1b[?25l中文回退"))
+	v.Frame()
+	before := v.Image()
+	cols, rows := term.Size()
+	cfg.TerminalFallback = "Songti SC"
+	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	if bytes.Equal(before.Pix, v.Image().Pix) {
+		t.Fatal("fallback change did not redraw Chinese glyphs")
+	}
+	if c, r := term.Size(); c != cols || r != rows {
+		t.Fatal("fallback changed grid size")
+	}
 }

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -65,6 +67,33 @@ func (c Client) RunIn(ctx context.Context, host, cwd, space string) (Session, er
 	return item, nil
 }
 
+func ResolveHC(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "hc" {
+		if home, err := os.UserHomeDir(); err == nil {
+			if path, err := exec.LookPath(filepath.Join(home, ".local", "bin", "hc")); err == nil {
+				return path, nil
+			}
+		}
+		if path, err := exec.LookPath("hc"); err == nil {
+			return path, nil
+		}
+		return "", errors.New("未在 ~/.local/bin 或 PATH 中找到 hc，请在设置中指定路径")
+	}
+	if strings.HasPrefix(value, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		value = filepath.Join(home, value[2:])
+	}
+	path, err := exec.LookPath(value)
+	if err != nil {
+		return "", fmt.Errorf("hc 路径不存在或不可执行：%s", value)
+	}
+	return path, nil
+}
+
 func (c Client) command(ctx context.Context, args ...string) *exec.Cmd {
 	if c.SSH != "" {
 		return exec.CommandContext(ctx, "ssh", append([]string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "--", c.SSH, "hc"}, args...)...)
@@ -73,6 +102,13 @@ func (c Client) command(ctx context.Context, args ...string) *exec.Cmd {
 }
 
 func (c Client) connect(ctx context.Context, method string, params any, out any) (*protocol.Wire, error) {
+	if c.SSH == "" {
+		path, err := ResolveHC(c.HC)
+		if err != nil {
+			return nil, err
+		}
+		c.HC = path
+	}
 	status, err := c.command(ctx, "server", "status", "--json").Output()
 	if err != nil {
 		var exit *exec.ExitError

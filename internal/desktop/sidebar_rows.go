@@ -32,15 +32,15 @@ func iconSVG(name string) *ui.SVG {
 	iconCache.Store(name, icon)
 	return icon
 }
-func sideIcon(name string, size float32) ui.Element {
+func (a sidebarLayout) sideIcon(name string, size float32) ui.Element {
 	icon := iconSVG(name)
 	if icon == nil {
 		icon = iconSVG("program")
 	}
-	return ui.Icon(icon).Style(s.Width(size*zoom), s.Height(size*zoom), s.NoShrink(true))
+	return ui.Icon(icon).Style(s.Width(size*a.unit), s.Height(size*a.unit), s.NoShrink(true))
 }
-func iconButton(name, label string, fn func()) ui.Element {
-	return ui.Row().Style(s.Width(26*zoom), s.Height(26*zoom), s.Align(s.Center), s.Justify(s.Center), s.Radius(6*zoom), s.TextColor(sideDim), sideHover).Label(label).Tooltip(label).Role(ui.RoleButton).OnClick(fn).Children(func() { sideIcon(name, 14) })
+func (a sidebarLayout) iconButton(name, label string, fn func()) ui.Element {
+	return ui.Row().Style(s.Width(26*a.unit), s.Height(26*a.unit), s.Align(s.Center), s.Justify(s.Center), s.Radius(6*a.unit), s.TextColor(sideDim), sideHover).Label(label).Tooltip(label).Role(ui.RoleButton).OnClick(fn).Children(func() { a.sideIcon(name, 14) })
 }
 func programIcon(p core.Session) string {
 	name := strings.ToLower(programName(p))
@@ -64,14 +64,30 @@ func programIcon(p core.Session) string {
 	}
 	return "program"
 }
-func treeLines(lines string, height float32) {
+
+const (
+	spaceHeight = 30
+	tabHeight   = 26
+	rowGap      = 4
+	rowPadding  = 8
+	treeIndent  = 20
+	avatarSize  = 18
+)
+
+func (a sidebarLayout) treeRow(depth int, height float32) ui.Element {
+	return ui.Row().Style(s.Height(height*a.unit), s.MarginBottom(rowGap*a.unit),
+		s.Padding(0, rowPadding*a.unit, 0, (rowPadding+treeIndent*float32(depth))*a.unit),
+		s.Gap(8*a.unit), s.Radius(8*a.unit), s.Align(s.Center), s.NoShrink(true))
+}
+
+func (a sidebarLayout) treeLines(lines string, height float32) {
 	for i, c := range lines {
-		left := (16.25 + 20*float32(i)) * zoom
+		left := (rowPadding + (avatarSize-1.5)/2 + treeIndent*float32(i)) * a.unit
 		if c == '|' || c == '+' {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(left), s.Top(-2*zoom), s.Height((height+4)*zoom), s.Width(1.5*zoom), s.Background(sideLine))
+			ui.Box().Style(s.Position(s.Absolute), s.Left(left), s.Top(-rowGap/2*a.unit), s.Height((height+rowGap)*a.unit), s.Width(1.5*a.unit), s.Background(sideLine))
 		}
 		if c == '+' || c == 'L' {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(left), s.Top((height/2-19)*zoom), s.Width(9.75*zoom), s.Height(19*zoom), s.BorderWidth(0, 0, 1.5*zoom, 1.5*zoom), s.Radius(0, 0, 0, 6*zoom), s.BorderColor(sideLine))
+			ui.Box().Style(s.Position(s.Absolute), s.Left(left), s.Top(-rowGap*a.unit), s.Width((treeIndent-avatarSize/2-1.25)*a.unit), s.Height((height/2+rowGap)*a.unit), s.BorderWidth(0, 0, 1.5*a.unit, 1.5*a.unit), s.Radius(0, 0, 0, 6*a.unit), s.BorderColor(sideLine))
 		}
 	}
 }
@@ -82,19 +98,19 @@ func turn(last bool) string {
 	return "+"
 }
 func under(lines string) string { return strings.NewReplacer("+", "|", "L", " ").Replace(lines) }
-func centerIcon(size float32) ui.Element {
-	return ui.Row().Style(s.Width(size*zoom), s.Height(size*zoom), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+func (a sidebarLayout) centerIcon(size float32) ui.Element {
+	return ui.Row().Style(s.Width(size*a.unit), s.Height(size*a.unit), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
 }
-func badge(index int, mod string, size float32) {
-	centerIcon(size).Style(s.Background(sideBlue), s.Radius(4*zoom), s.TextColor(s.Hex("#000000")), s.FontWeight(s.Bold)).Label(fmt.Sprintf("%s+%d", mod, index)).Children(func() { ui.Text(fmt.Sprint(index)) })
+func (a sidebarLayout) badge(index int, mod string, size float32) {
+	a.centerIcon(size).Style(s.Background(sideBlue), s.Radius(4*a.unit), s.TextColor(s.Hex("#000000")), s.FontWeight(s.Bold)).Label(fmt.Sprintf("%s+%d", mod, index)).Children(func() { ui.Text(fmt.Sprint(index)) })
 }
-func (a *app) spaceRow(w *sideSpace, active, branch string, away bool) {
+func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) {
 	key := "space/" + w.key.String()
 	folded := a.side.Folded[key]
 	repoKey := "repo/" + w.key.host + "/" + w.repo.Common
 	if w.key.id != "" {
 		label := a.hostName(w.key.host) + " / " + w.name
-		row := ui.Row().Style(s.Height(30*zoom), s.MarginBottom(4*zoom), s.Padding(0, 8*zoom, 0, (8+20*float32(len(branch)))*zoom), s.Gap(8*zoom), s.Radius(8*zoom), s.Align(s.Center), s.NoShrink(true), sideHover).Label(label).Tooltip(w.folder).Role(ui.RoleButton)
+		row := a.treeRow(len(branch), spaceHeight).Style(sideHover).Label(label).Tooltip(w.folder).Role(ui.RoleButton)
 		row.OnClick(func() { a.selectSpace(w) }).ContextMenu(func(m *ui.Menu) { a.spaceMenu(m, w, away) })
 		over := ui.NewSignal(0)
 		row.Drag(w.key).OnDragOver(func(k spaceKey, on bool) {
@@ -112,10 +128,10 @@ func (a *app) spaceRow(w *sideSpace, active, branch string, away bool) {
 			over.Set(v)
 		}).OnDrop(func(src spaceKey, _ ui.Point) { a.moveSpace(src, w.key) })
 		row.Children(func() {
-			treeLines(branch, 30)
+			a.treeLines(branch, spaceHeight)
 			ui.Dynamic(func() {
 				if n := over.Get(); n != 0 {
-					line := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Height(2*zoom), s.Background(sideBlue))
+					line := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Height(2*a.unit), s.Background(sideBlue))
 					if n == 1 {
 						line.Style(s.Top(0))
 					} else {
@@ -123,7 +139,7 @@ func (a *app) spaceRow(w *sideSpace, active, branch string, away bool) {
 					}
 				}
 			})
-			avatar := centerIcon(18)
+			avatar := a.centerIcon(avatarSize)
 			hot := ui.NewSignal(false)
 			if w.count > 0 {
 				avatar.Label("Fold " + label).Role(ui.RoleButton).OnClick(func() { a.fold(key) }).OnHover(hot.Set)
@@ -131,25 +147,25 @@ func (a *app) spaceRow(w *sideSpace, active, branch string, away bool) {
 			avatar.Children(func() {
 				ui.Dynamic(func() {
 					if ui.Current().Modifiers()&ui.Ctrl != 0 && w.index <= 9 {
-						badge(w.index, "ctrl", 18)
+						a.badge(w.index, "ctrl", avatarSize)
 					} else if branch != "" {
-						sideIcon("branch", 16).Style(s.TextColor(sideDim))
+						a.sideIcon("branch", 16).Style(s.TextColor(sideDim))
 					} else {
 						r, _ := utf8.DecodeRuneInString(w.name)
 						color := a.side.Colors[w.key.String()]
-						centerIcon(18).Style(s.Background(s.Hex(avatarColors[color])), s.Radius(5*zoom), s.TextColor(s.Hex("#ffffff"))).Children(func() { ui.Text(strings.ToUpper(string(r))) })
+						a.centerIcon(avatarSize).Style(s.Background(s.Hex(avatarColors[color])), s.Radius(5*a.unit), s.TextColor(s.Hex("#ffffff"))).Children(func() { ui.Text(strings.ToUpper(string(r))) })
 					}
 					if folded || hot.Get() {
-						centerIcon(10).Style(s.Position(s.Absolute), s.Right(-3*zoom), s.Bottom(-3*zoom), s.Radius(5*zoom), s.Background(chrome)).Children(func() { sideIcon(arrow(folded), 8) })
+						a.centerIcon(10).Style(s.Position(s.Absolute), s.Right(-3*a.unit), s.Bottom(-3*a.unit), s.Radius(5*a.unit), s.Background(chrome)).Children(func() { a.sideIcon(arrow(folded), 8) })
 					}
 				})
 			})
-			ui.Text(w.name).Style(single, s.MaxWidth(150*zoom))
-			gitTail(w, branch != "")
+			ui.Text(w.name).Style(single, s.MaxWidth(210))
+			a.gitTail(w, branch != "")
 			if len(w.children) > 0 {
 				hide := a.side.Folded[repoKey]
-				ui.Row().Style(s.Align(s.Center), s.Gap(3*zoom), s.Padding(0, 4*zoom), s.TextColor(sideDim)).Role(ui.RoleButton).Label("Worktrees " + w.name).OnClick(func() { a.fold(repoKey) }).Children(func() {
-					sideIcon(arrow(hide), 11)
+				ui.Row().Style(s.Align(s.Center), s.Gap(3*a.unit), s.Padding(0, 4*a.unit), s.TextColor(sideDim)).Role(ui.RoleButton).Label("Worktrees " + w.name).OnClick(func() { a.fold(repoKey) }).Children(func() {
+					a.sideIcon(arrow(hide), 11)
 					if hide {
 						ui.Text(fmt.Sprint(len(w.children)))
 					}
@@ -176,9 +192,9 @@ func (a *app) spaceRow(w *sideSpace, active, branch string, away bool) {
 		}
 	}
 }
-func gitTail(w *sideSpace, nested bool) {
+func (a sidebarLayout) gitTail(w *sideSpace, nested bool) {
 	r := w.repo
-	ui.Row().Style(expand, s.Justify(s.End), s.Align(s.Center), s.TextColor(sideDim), s.Gap(4*zoom)).Children(func() {
+	ui.Row().Style(expand, s.Justify(s.End), s.Align(s.Center), s.TextColor(sideDim), s.Gap(4*a.unit)).Children(func() {
 		var names []string
 		if !nested && r.Name != "" && !strings.EqualFold(w.name, r.Name) {
 			names = append(names, r.Name)
@@ -209,20 +225,20 @@ func age(since time.Time) string {
 	}
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
-func statusMark(state string) {
+func (a sidebarLayout) statusMark(state string) {
 	if state == "" {
 		return
 	}
-	centerIcon(16).Label(state).Role(ui.RoleStatus).Children(func() {
+	a.centerIcon(16).Label(state).Role(ui.RoleStatus).Children(func() {
 		switch state {
 		case "working":
-			ui.Spinner().Style(s.Width(12*zoom), s.Height(12*zoom), s.TextColor(sideBlue))
+			ui.Spinner().Style(s.Width(12*a.unit), s.Height(12*a.unit), s.TextColor(sideBlue))
 		case "blocked":
-			centerIcon(14).Style(s.Background(s.Hex("#ff6b5526")), s.Radius(4*zoom), s.TextColor(sideRed), s.FontWeight(s.Bold)).Children(func() { ui.Text("!") })
+			a.centerIcon(14).Style(s.Background(s.Hex("#ff6b5526")), s.Radius(4*a.unit), s.TextColor(sideRed), s.FontWeight(s.Bold)).Children(func() { ui.Text("!") })
 		case "done":
-			centerIcon(7).Style(s.Radius(4*zoom), s.Background(s.Hex("#44bc44")))
+			a.centerIcon(7).Style(s.Radius(4*a.unit), s.Background(s.Hex("#44bc44")))
 		default:
-			centerIcon(7).Style(s.Radius(4*zoom), s.BorderWidth(1.5*zoom), s.BorderColor(s.Hex("#989898")))
+			a.centerIcon(7).Style(s.Radius(4*a.unit), s.BorderWidth(1.5*a.unit), s.BorderColor(s.Hex("#989898")))
 		}
 	})
 }
@@ -237,7 +253,7 @@ func blockedChildren(rows []*sideTab) (out []*sideTab) {
 	}
 	return
 }
-func (a *app) tabRow(t *sideTab, active, lines string, child bool) {
+func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	p := t.lead
 	on := t.contains(active)
 	index := t.index
@@ -247,7 +263,7 @@ func (a *app) tabRow(t *sideTab, active, lines string, child bool) {
 	if !on && (child || t.agents != 1 || t.state == "idle") {
 		color = s.Hex("#d0d0d0")
 	}
-	row := ui.Row().Style(s.Padding(0, 8*zoom, 0, (8+20*float32(len(lines)))*zoom), s.MarginBottom(4*zoom), s.Height(26*zoom), s.Radius(8*zoom), s.Align(s.Center), s.Gap(8*zoom), s.NoShrink(true), s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() {
+	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() {
 		if opened := a.find(p.Address); opened != nil && len(t.panes) > 1 {
 			a.open(opened.owner.current.Session)
 			return
@@ -277,15 +293,15 @@ func (a *app) tabRow(t *sideTab, active, lines string, child bool) {
 		row.Style(sideHover)
 	}
 	row.Children(func() {
-		treeLines(lines, 26)
+		a.treeLines(lines, tabHeight)
 		if index > 0 && index <= 9 {
 			ui.Dynamic(func() {
 				if a.showNumbers.Get() || ui.Current().Modifiers()&ui.Alt != 0 {
-					badge(index, "alt", 16)
+					a.badge(index, "alt", 16)
 				}
 			})
 		}
-		icon := centerIcon(18)
+		icon := a.centerIcon(avatarSize)
 		if len(t.children) > 0 {
 			icon.Role(ui.RoleButton).Label("Sub-agents " + p.Address).OnClick(func() { a.fold(key) })
 		}
@@ -297,23 +313,23 @@ func (a *app) tabRow(t *sideTab, active, lines string, child bool) {
 			name := programIcon(p)
 			switch name {
 			case "codex", "claude", "gemini":
-				ui.Image(iconSVG(name)).Style(s.Width(size*zoom), s.Height(size*zoom), s.NoShrink(true))
+				ui.Image(iconSVG(name)).Style(s.Width(size*a.unit), s.Height(size*a.unit), s.NoShrink(true))
 			default:
-				sideIcon(name, size).Style(s.TextColor(sideText))
+				a.sideIcon(name, size).Style(s.TextColor(sideText))
 			}
 		})
 		ui.Text(t.title).Style(single, expand, s.TextColor(color))
 		if t.agents > 1 {
 			ui.Text(fmt.Sprint(t.agents)).Style(s.TextColor(sideDim))
 		}
-		ui.Row().Style(s.MarginLeft(-4*zoom), s.Align(s.Center), s.Gap(4*zoom), s.NoShrink(true), s.TextColor(sideDim)).Children(func() {
+		ui.Row().Style(s.MarginLeft(-4*a.unit), s.Align(s.Center), s.Gap(4*a.unit), s.NoShrink(true), s.TextColor(sideDim)).Children(func() {
 			if len(t.children) > 0 && folded {
 				ui.Text(fmt.Sprint(t.count() - 1)).OnClick(func() { a.fold(key) })
 			}
 			if when := a.side.Times[p.Address].Since; index != 0 && !when.IsZero() {
 				ui.Text(age(when))
 			}
-			statusMark(t.state)
+			a.statusMark(t.state)
 		})
 	})
 	if on && a.scrollTarget == active {

@@ -20,11 +20,11 @@ func TestConfigIsolation(t *testing.T) {
 		t.Fatal(entries, err)
 	}
 	path := filepath.Join(dir, "myherdr", "config.json")
-	if err = os.WriteFile(path, []byte(`{"ssh":"dev","font_size":17}`), 0600); err != nil {
+	if err = os.WriteFile(path, []byte(`{"ssh":"dev","hc":"hc","font_size":17}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got.SSH != "dev" || got.TerminalSize != 17 || got.UISize != 13 || got.History != c.History {
+	if err != nil || got.SSH != "dev" || got.HC != "" || got.TerminalSize != 17 || got.UISize != 13 || got.History != c.History {
 		t.Fatal(got, err)
 	}
 	if err = os.WriteFile(path, []byte(`{`), 0600); err != nil {
@@ -38,7 +38,7 @@ func TestConfigIsolation(t *testing.T) {
 	}
 }
 
-func TestSaveFonts(t *testing.T) {
+func TestSaveSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if _, err := Load(); err != nil {
 		t.Fatal(err)
@@ -50,12 +50,12 @@ func TestSaveFonts(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"ssh":"dev","font_size":15,"extra":1234567890123456789}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	f := Fonts{UIFamily: "PingFang SC", UISize: 15, TerminalFamily: "Menlo", TerminalSize: 16.5}
-	if err := SaveFonts(f); err != nil {
+	f := Fonts{UIFamily: "PingFang SC", UISize: 15, TerminalFamily: "Menlo", TerminalFallback: "Songti SC", TerminalSize: 16.5}
+	if err := SaveSettings(f, "~/tools/hc"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got.Fonts != f || got.SSH != "dev" {
+	if err != nil || got.Fonts != f || got.HC != "~/tools/hc" || got.SSH != "dev" {
 		t.Fatal(got, err)
 	}
 	data, err := os.ReadFile(path)
@@ -63,13 +63,13 @@ func TestSaveFonts(t *testing.T) {
 		t.Fatalf("lost unknown setting: %s %v", data, err)
 	}
 	f.UISize = MaxUISize + 1
-	if err := SaveFonts(f); err == nil {
+	if err := SaveSettings(f, "~/tools/hc"); err == nil {
 		t.Fatal("invalid size saved")
 	}
 	if err := os.WriteFile(path, []byte(`{`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveFonts(DefaultFonts()); err == nil {
+	if err := SaveSettings(DefaultFonts(), ""); err == nil {
 		t.Fatal("overwrote malformed settings")
 	}
 }

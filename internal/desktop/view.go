@@ -44,18 +44,18 @@ func (a *app) view() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), a.uiFont(), s.Align(s.Stretch)).Children(func() {
 		ui.Dynamic(func() {
 			if !a.sidebarHidden.Get() {
-				ui.Column().Style(s.Width(243*zoom), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
+				ui.Column().Style(s.Width(340), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
 			} else {
-				a.sidebarList()
+				a.sidebarLayout().sidebarList()
 			}
 		})
 		ui.Column().Style(expand, s.Overflow(s.Clip)).Children(func() {
 			bar := ui.Current().TitleBar()
-			ui.Row().DragWindow().Style(s.Height(40*zoom), s.NoShrink(true), s.Align(s.Center), s.Background(panel), s.Padding(0, 8), s.Gap(4)).Children(func() {
+			ui.Row().DragWindow().Style(s.Height(titleBarHeight), s.NoShrink(true), s.Align(s.Center), s.Background(panel), s.Padding(0, 8), s.Gap(4)).Children(func() {
 				ui.Dynamic(func() {
 					if a.sidebarHidden.Get() {
 						ui.Box().Style(s.Width(bar.Get().Left), s.NoShrink(true))
-						iconButton("sidebar", "Show sidebar", a.toggleSidebar)
+						a.sidebarLayout().iconButton("sidebar", "Show sidebar", a.toggleSidebar)
 					}
 				})
 				ui.Row().Style(expand, s.Overflow(s.ScrollX), s.Height(s.Fill), s.Align(s.End), s.Gap(3)).Children(func() { ui.Dynamic(a.tabBar) })

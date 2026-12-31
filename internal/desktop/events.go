@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -8,17 +9,18 @@ import (
 )
 
 func (a *app) watch() {
-	if a.watching {
+	if a.watchCtx != nil {
 		return
 	}
-	a.watching = true
+	a.watchCtx, a.stopWatch = context.WithCancel(a.ctx)
+	client, ctx := a.client, a.watchCtx
 	go func() {
 		delay := time.Second
-		for a.ctx.Err() == nil {
+		for ctx.Err() == nil {
 			started := time.Now()
-			a.client.Watch(a.ctx, func(e core.Event) {
+			client.Watch(ctx, func(e core.Event) {
 				a.post(func() {
-					if a.ctx.Err() == nil {
+					if ctx.Err() == nil {
 						a.onEvent(e)
 					}
 				})
@@ -27,7 +29,7 @@ func (a *app) watch() {
 				delay = time.Second
 			}
 			select {
-			case <-a.ctx.Done():
+			case <-ctx.Done():
 				return
 			case <-time.After(delay):
 				delay = min(10*time.Second, 2*delay)

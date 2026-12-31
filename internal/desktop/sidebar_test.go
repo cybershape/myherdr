@@ -50,7 +50,7 @@ func TestSidebarUIFont(t *testing.T) {
 	custom := cfg.Fonts
 	custom.UIFamily, custom.UISize = "monospace", config.MaxUISize
 	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
-		if err := a.saveFonts(fonts); err != nil {
+		if err := a.saveSettings(fonts, cfg.HC); err != nil {
 			t.Fatal(err)
 		}
 		v.Frame()
@@ -69,6 +69,44 @@ func TestSidebarUIFont(t *testing.T) {
 			}
 		}
 		ref.Close()
+	}
+}
+
+func TestSidebarSpacing(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	v := ui.NewTester(a.view, 1060, 920)
+	defer v.Close()
+	bounds := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := v.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r
+	}
+	for _, size := range []float32{13, config.MinUISize, config.MaxUISize, 13} {
+		fonts := a.fonts.Peek()
+		fonts.UISize = size
+		a.fonts.Set(fonts)
+		v.Frame()
+		space, tab, child := bounds("本机 / myherdr"), bounds("t1"), bounds("t6")
+		avatar := bounds("Fold 本机 / myherdr")
+		check := func(name string, got, want float32) {
+			t.Helper()
+			if got < want-1 || got > want+1 {
+				t.Errorf("UI size %g: %s = %g, want %g", size, name, got, want)
+			}
+		}
+		check("space height", space.H, 30*size/13)
+		check("tab height", tab.H, 2*size)
+		check("row gap", child.Y-tab.Y-tab.H, 4*size/13)
+		check("padding", avatar.X-space.X, 8*size/13)
+		check("icon gap", bounds("myherdr").X-avatar.X-avatar.W, 8*size/13)
+		check("indent", bounds("Sub-agents t1").X-avatar.X, 20*size/13)
+		check("nested indent", bounds("等待授权").X-bounds("重构左侧栏 · 检查交互").X, 20*size/13)
+		check("sidebar width", space.W+2*space.X, 340)
 	}
 }
 

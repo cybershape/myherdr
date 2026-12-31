@@ -23,17 +23,19 @@ type app struct {
 	post           func(func())
 	inventory      core.Inventory
 	sidebarRuntime
-	tabs                   []*tab
-	active                 *ui.Signal[*terminalPane]
-	panes                  map[string]*terminalPane
-	layoutRevision         *ui.Signal[int]
-	revision               *ui.Signal[int]
-	refreshing, creating   bool
-	watching, refreshAgain bool
-	terminalRevision       uint64
-	attention              map[string]attention
-	windowActive           bool
-	listErr, actionErr     string
+	tabs                 []*tab
+	active               *ui.Signal[*terminalPane]
+	panes                map[string]*terminalPane
+	layoutRevision       *ui.Signal[int]
+	revision             *ui.Signal[int]
+	refreshing, creating bool
+	refreshAgain         bool
+	watchCtx             context.Context
+	stopWatch            context.CancelFunc
+	terminalRevision     uint64
+	attention            map[string]attention
+	windowActive         bool
+	listErr, actionErr   string
 }
 
 type sidebarRuntime struct {
@@ -114,10 +116,11 @@ func (a *app) refresh() {
 	a.refreshing = true
 	a.watch()
 	revision := a.terminalRevision
+	client, ctx := a.client, a.watchCtx
 	go func() {
-		list, err := a.client.List(a.ctx)
+		list, err := client.List(ctx)
 		a.post(func() {
-			if a.ctx.Err() != nil {
+			if ctx.Err() != nil {
 				return
 			}
 			a.refreshing = false
@@ -179,8 +182,9 @@ func (a *app) createIn(host, cwd, space string) {
 	a.creating = true
 	a.actionErr = ""
 	a.changed()
+	client := a.client
 	go func() {
-		item, err := a.client.RunIn(a.ctx, host, cwd, space)
+		item, err := client.RunIn(a.ctx, host, cwd, space)
 		a.post(func() {
 			if a.ctx.Err() != nil {
 				return

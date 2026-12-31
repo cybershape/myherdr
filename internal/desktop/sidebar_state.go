@@ -160,12 +160,13 @@ func (a *app) refreshRepos() {
 		return
 	}
 	a.checkingRepos = true
+	client := a.client
 	go func() {
 		for _, loc := range pending {
 			if a.ctx.Err() != nil {
 				return
 			}
-			repo, err := a.client.Repository(a.ctx, loc.host, loc.folder)
+			repo, err := client.Repository(a.ctx, loc.host, loc.folder)
 			a.post(func() {
 				if a.ctx.Err() == nil && err == nil && a.repos[loc] != repo {
 					a.repos[loc] = repo

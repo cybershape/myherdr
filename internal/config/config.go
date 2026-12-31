@@ -17,10 +17,11 @@ const (
 )
 
 type Fonts struct {
-	UIFamily       string  `json:"ui_font_family"`
-	UISize         float32 `json:"ui_font_size"`
-	TerminalFamily string  `json:"font_family"`
-	TerminalSize   float32 `json:"font_size"`
+	UIFamily         string  `json:"ui_font_family"`
+	UISize           float32 `json:"ui_font_size"`
+	TerminalFamily   string  `json:"font_family"`
+	TerminalFallback string  `json:"font_fallback"`
+	TerminalSize     float32 `json:"font_size"`
 }
 
 func DefaultFonts() Fonts { return Fonts{UISize: 13, TerminalSize: 14} }
@@ -52,7 +53,7 @@ func configPath() (string, error) {
 }
 
 func Load() (Config, error) {
-	cfg := Config{HC: "hc", Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
+	cfg := Config{Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
 	path, err := configPath()
 	if err != nil {
 		return cfg, err
@@ -80,13 +81,16 @@ func Load() (Config, error) {
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
-	if cfg.HC == "" || !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
-		return cfg, fmt.Errorf("%s 中的 hc、ssh、字号、历史行数或刷新周期无效", path)
+	if cfg.HC == "hc" {
+		cfg.HC = ""
+	}
+	if !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
+		return cfg, fmt.Errorf("%s 中的 ssh、字号、历史行数或刷新周期无效", path)
 	}
 	return cfg, nil
 }
 
-func SaveFonts(fonts Fonts) error {
+func SaveSettings(fonts Fonts, hc string) error {
 	if !fonts.valid() {
 		return errors.New("字体大小超出范围")
 	}
@@ -105,7 +109,10 @@ func SaveFonts(fonts Fonts) error {
 	if fields == nil {
 		return errors.New("配置文件应为 JSON 对象")
 	}
-	patch, err := json.Marshal(fonts)
+	patch, err := json.Marshal(struct {
+		Fonts
+		HC string `json:"hc"`
+	}{fonts, hc})
 	if err != nil {
 		return err
 	}
