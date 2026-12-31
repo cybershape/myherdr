@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"path/filepath"
-	"strings"
 
 	"myherdr/internal/core"
 
@@ -35,6 +34,7 @@ func action(text, label string, fn func()) {
 }
 
 func (a *app) view() {
+	a.post = ui.Current().Post
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
@@ -79,12 +79,13 @@ func (a *app) tabBar() {
 			bg = s.Hex(background)
 			color = accent
 		}
-		if t.disconnected {
+		color = stateColor(a.program(t.Session).State, color)
+		if t.disconnected || t.notice != "" {
 			color = warning
 		}
 		row := ui.Row().Style(s.Width(186), s.NoShrink(true), s.Height(38), s.Radius(7, 7, 0, 0), s.Padding(0, 4, 0, 10), s.Background(bg), s.Align(s.Center), s.Gap(4))
 		row.Children(func() {
-			ui.Row().Style(expand, s.Height(s.Fill), s.Align(s.Center), s.Gap(8), clickable).Label("切换 " + t.Address).Tooltip(t.Address + "  " + sessionLabel(t.Session)).Role(ui.RoleButton).OnClick(func() { a.activate(t) }).Children(func() {
+			ui.Row().Style(expand, s.Height(s.Fill), s.Align(s.Center), s.Gap(8), clickable).Label("切换 " + t.Address).Tooltip(a.details(t.Session)).Role(ui.RoleButton).OnClick(func() { a.activate(t) }).Children(func() {
 				dot(color)
 				ui.Text(sessionLabel(t.Session)).Style(single, expand)
 				ui.Text(t.Address).Style(single, s.MaxWidth(72), a.uiSize(-2), s.TextColor(color))
@@ -128,16 +129,24 @@ func (a *app) status() {
 			address = a.hostName("") + "/" + address
 		}
 		ui.Text(address).Style(single, s.MaxWidth(200), s.TextColor(accent)).Tooltip(address)
-		ui.Text(t.Directory()).Style(single, expand).Tooltip(t.Directory())
+		if t.notice != "" {
+			ui.Text(t.notice).Style(single, expand, s.TextColor(warning)).Tooltip(t.notice)
+			action("×", "关闭通知", func() { t.notice = ""; a.changed() })
+			return
+		}
+		if text := a.activity(t); text != "" {
+			ui.Text(text).Style(single, s.MaxWidth(260), s.TextColor(stateColor(a.program(t.Session).State, muted))).Tooltip(a.details(t.Session))
+		}
+		ui.Text(plainText(t.Directory())).Style(single, expand).Tooltip(plainText(t.Directory()))
 	default:
 		ui.Text("herdr-core")
 	}
 }
 
 func sessionLabel(s core.Session) string {
-	for _, text := range []string{s.Name, s.Title, s.Foreground.Name} {
-		if v := strings.TrimSpace(text); v != "" {
-			return strings.Join(strings.Fields(v), " ")
+	for _, text := range []string{s.Status.Title, s.Title, s.Name, s.Status.App, s.Foreground.Name} {
+		if v := plainText(text); v != "" {
+			return v
 		}
 	}
 	if len(s.Argv) > 0 {

@@ -1,0 +1,62 @@
+package desktop
+
+import (
+	"slices"
+	"testing"
+
+	"myherdr/internal/core"
+)
+
+func TestGroupSpaces(t *testing.T) {
+	inventory := core.Inventory{
+		Spaces: map[string][]core.Space{"dev": {
+			{ID: "s2", Name: "服务", Terminals: []string{"t7", "t2", "gone"}},
+			{ID: "s1", Folder: "/src/app"},
+		}},
+		Terminals: []core.Session{
+			{Address: "t1", Labels: map[string]string{"herdr.space": "s2"}},
+			{Address: "dev/t4", Parent: "dev/t3"},
+			{Address: "dev/t5", Parent: "t1", Labels: map[string]string{"session": "ignored"}},
+			{Address: "dev/t2", Cwd: "/src/api", Labels: map[string]string{"herdr.space": "old"}},
+			{Address: "dev/t3", Parent: "t6"},
+			{Address: "dev/t6", Labels: map[string]string{"session": "build", "herdr.space": "s1"}},
+			{Address: "dev/t7"},
+			{Address: "dev/t8", Parent: "t9"},
+			{Address: "dev/t9", Parent: "t8"},
+			{Address: "dev/t10", Parent: "t2"},
+			{Address: "dev/t11", Parent: "other/t6"},
+		},
+	}
+	groups := groupSpaces("dev", inventory)
+	if len(groups) != 3 {
+		t.Fatalf("got %d groups", len(groups))
+	}
+	for i, want := range []struct {
+		name string
+		ids  []string
+	}{
+		{"服务", []string{"t7", "t2", "t10"}},
+		{"app", []string{"t4", "t3", "t6"}},
+		{"未分组", []string{"t5", "t8", "t9", "t11"}},
+	} {
+		var ids []string
+		for _, item := range groups[i].terminals {
+			ids = append(ids, item.ID())
+		}
+		if groups[i].name != want.name || !slices.Equal(ids, want.ids) {
+			t.Errorf("group %d: got %q %v, want %q %v", i, groups[i].name, ids, want.name, want.ids)
+		}
+	}
+}
+
+func TestSpacesWithoutDocument(t *testing.T) {
+	inventory := core.Inventory{Terminals: []core.Session{
+		{Address: "t1", Labels: map[string]string{"session": "ignored"}},
+		{Address: "t2", Cwd: "~/src/api", Labels: map[string]string{"herdr.space": "s1"}},
+		{Address: "t3", Cwd: "~/src/api", Labels: map[string]string{"herdr.space": "s2"}},
+	}}
+	groups := groupSpaces("", inventory)
+	if len(groups) != 3 || groups[0].key.id != "s1" || groups[1].key.id != "s2" || groups[0].name != "api" || groups[2].name != "未分组" {
+		t.Fatal(groups)
+	}
+}

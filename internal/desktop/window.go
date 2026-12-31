@@ -24,21 +24,28 @@ func Run(cfg config.Config) error {
 			{Role: mygo.RoleEditMenu},
 			{Role: mygo.RoleWindowMenu},
 		}))
-		w := mygo.NewWindow(mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(a.view)})
+		w := mygo.NewWindow(mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(func() {
+			a.view()
+			a.refresh()
+			go a.refreshPeriodically(cfg.RefreshSeconds)
+		})})
+		a.windowActive = w.IsFocused()
+		w.OnFocus(func() { a.setWindowActive(true) })
+		w.OnBlur(func() { a.setWindowActive(false) })
 		w.OnClosed(func() { a.shutdown(); mygo.App.Quit() })
-		a.refresh()
-		go func() {
-			timer := time.NewTicker(time.Duration(cfg.RefreshSeconds) * time.Second)
-			defer timer.Stop()
-			for {
-				select {
-				case <-a.ctx.Done():
-					return
-				case <-timer.C:
-					a.post(a.refresh)
-				}
-			}
-		}()
 	})
 	return mygo.App.Run()
+}
+
+func (a *app) refreshPeriodically(seconds int) {
+	timer := time.NewTicker(time.Duration(seconds) * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-timer.C:
+			a.post(a.refresh)
+		}
+	}
 }

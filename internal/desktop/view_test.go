@@ -7,9 +7,41 @@ import (
 	"time"
 
 	"myherdr/internal/config"
+	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestWatchReconnectWithoutRefresh(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	t.Setenv("MYHERDR_FAKE_DROP", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(config.Config{HC: exe})
+	defer a.shutdown()
+	posts := make(chan func(), 8)
+	a.post = func(fn func()) {
+		select {
+		case posts <- fn:
+		case <-a.ctx.Done():
+		}
+	}
+	a.watch()
+	deadline := time.After(10 * time.Second)
+	for a.terminalRevision < 4 {
+		select {
+		case fn := <-posts:
+			fn()
+		case <-deadline:
+			t.Fatalf("only %d events before timeout", a.terminalRevision)
+		}
+	}
+	if got := a.inventory.Terminals[1]; got.Address != "t2" || a.program(got).State != "working" {
+		t.Fatal(got)
+	}
+}
 
 func TestWorkspace(t *testing.T) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
@@ -24,7 +56,7 @@ func TestWorkspace(t *testing.T) {
 	}
 	cfg.HC = exe
 	a := newApp(cfg)
-	v := ui.NewTester(func() { a.post = ui.Current().Post; a.view() }, 940, 560)
+	v := ui.NewTester(a.view, 940, 560)
 	defer v.Close()
 	defer a.shutdown()
 	wait := func(test func() bool) {
@@ -49,6 +81,23 @@ func TestWorkspace(t *testing.T) {
 	if !v.HasText("remote") {
 		t.Fatal(v.Texts())
 	}
+	if !v.HasText("本地开发") || !v.HasText("远程服务") || !v.HasText("worker") || !v.HasText("2 台机器    3 个终端") {
+		t.Fatal(v.Texts())
+	}
+	wait(func() bool { return v.HasText("工作中 0%") })
+	if v.HasText("等待授权") {
+		t.Fatal("secondary record replaced main status")
+	}
+	click("本机 / 本地开发")
+	if v.HasText("shell") || v.HasText("worker") || !v.HasText("remote") {
+		t.Fatal("collapsing a space should only hide its own terminals", v.Texts())
+	}
+	a.refresh()
+	wait(func() bool { return !a.refreshing })
+	if v.HasText("worker") {
+		t.Fatal("refresh expanded a collapsed space")
+	}
+	click("本机 / 本地开发")
 	click("dev")
 	if v.HasText("remote") {
 		t.Fatal("remote tree did not collapse")
@@ -59,11 +108,52 @@ func TestWorkspace(t *testing.T) {
 		return a.active.Peek() != nil && strings.Contains(a.active.Peek().term.Text(), "connected to t1")
 	})
 	first := a.active.Peek()
+	status := func(state string) {
+		a.onEvent(core.Event{Type: "status", Terminal: "t1", Data: core.Session{Status: core.ProgramStatus{State: state, App: "agent"}}})
+		v.Frame()
+	}
+	status("working")
+	if !v.HasText("agent 工作中") {
+		t.Fatal(v.Texts())
+	}
+	a.setWindowActive(false)
+	status("done")
+	if !v.HasText("agent 已完成") {
+		t.Fatal(v.Texts())
+	}
+	a.setWindowActive(true)
+	v.Frame()
+	if !v.HasText("agent 空闲") || v.HasText("已完成") {
+		t.Fatal(v.Texts())
+	}
+	status("")
+	first.term.Feed([]byte("\x1b]52;c;Y29waWVk\a"))
+	v.Frame()
+	if v.Clipboard() != "" {
+		t.Fatal("unexpected clipboard write")
+	}
+	first.term.Send([]byte("\x1b]0;项目标题\a\x1b]7;file://host/tmp/my%20repo\x1b\\\x1b]9;4;1;42\a"))
+	wait(func() bool { return v.HasText("项目标题") && v.HasText("/tmp/my repo") && v.HasText("42%") })
+	first.term.Send([]byte("\x1b]9;4;0;\a\x1b]2;测试标题\x1b\\\x1b]9;构建完成\a"))
+	wait(func() bool { return v.HasText("测试标题") && v.HasText("构建完成") && first.progress == "" })
+	click("关闭通知")
+	first.term.Send([]byte("\x1b]133;C\a"))
+	wait(func() bool { return v.HasText("命令执行中") })
+	first.term.Send([]byte("\x1b]133;D;7\a\x1b]777;notify;测试;执行失败\x1b\\"))
+	wait(func() bool { return v.HasText("测试 执行失败") })
+	click("关闭通知")
+	wait(func() bool { return v.HasText("退出码 7") })
+	a.clipboardWrite = true
 	click("dev/t1")
 	wait(func() bool {
 		return a.active.Peek() != nil && strings.Contains(a.active.Peek().term.Text(), "connected to dev/t1")
 	})
 	before := a.active.Peek()
+	before.term.Feed([]byte("\x1b]52;c;Y29waWVk\a"))
+	v.Frame()
+	if v.Clipboard() != "copied" {
+		t.Fatal("missing opt-in clipboard write")
+	}
 	_, rows := before.term.Size()
 	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("增大终端字体")
@@ -87,7 +177,15 @@ func TestWorkspace(t *testing.T) {
 	}
 	v.Type("你好")
 	wait(func() bool { return strings.Contains(a.active.Peek().term.Text(), "$ 你好") })
+	a.onEvent(core.Event{Type: "lost", Terminal: "t1"})
+	a.onEvent(core.Event{Type: "restarted", Terminal: "t1", Data: core.Session{Address: "t1", Keep: true, PID: 82}})
+	if first == a.find("t1") || a.active.Peek().Address != "dev/t1" || len(a.tabs) != 2 {
+		t.Fatal("background recovery changed active tab or failed")
+	}
+	first = a.find("t1")
+	v.Frame()
 	click("切换 t1")
+	wait(func() bool { return strings.Contains(first.term.Text(), "connected to t1") })
 	click("t1")
 	if a.active.Peek() != first || len(a.tabs) != 2 {
 		t.Fatal("duplicate session")

@@ -1,0 +1,154 @@
+package desktop
+
+import (
+	"slices"
+	"time"
+
+	"myherdr/internal/core"
+)
+
+func (a *app) watch() {
+	if a.watching {
+		return
+	}
+	a.watching = true
+	go func() {
+		delay := time.Second
+		for a.ctx.Err() == nil {
+			started := time.Now()
+			a.client.Watch(a.ctx, func(e core.Event) {
+				a.post(func() {
+					if a.ctx.Err() == nil {
+						a.onEvent(e)
+					}
+				})
+			})
+			if time.Since(started) > 15*time.Second {
+				delay = time.Second
+			}
+			select {
+			case <-a.ctx.Done():
+				return
+			case <-time.After(delay):
+				delay = min(10*time.Second, 2*delay)
+			}
+		}
+	}()
+}
+
+func (a *app) setTerminals(items []core.Session) {
+	items = slices.DeleteFunc(items, func(item core.Session) bool { return item.State == "finished" })
+	a.inventory.Terminals = items
+	live := make(map[string]bool, len(items))
+	for i := range items {
+		item := &items[i]
+		live[item.Address] = true
+		a.observe(*item)
+		if t := a.find(item.Address); t != nil {
+			if t.recovered(*item) {
+				a.attach(*item, t, t == a.active.Peek())
+				continue
+			}
+			item.ReportedDir = t.ReportedDir
+			t.Session = *item
+		}
+	}
+	for address := range a.attention {
+		if !live[address] {
+			delete(a.attention, address)
+		}
+	}
+	for _, t := range a.tabs {
+		if !live[t.Address] {
+			t.Status, t.Records = core.ProgramStatus{}, nil
+		}
+	}
+}
+
+func (t *tab) recovered(item core.Session) bool {
+	return item.Keep && item.PID > 0 && (t.lost || t.PID > 0 && item.PID != t.PID)
+}
+
+func (a *app) syncSession(item core.Session) {
+	for i := range a.inventory.Terminals {
+		if a.inventory.Terminals[i].Address == item.Address {
+			a.inventory.Terminals[i] = item
+			return
+		}
+	}
+}
+
+func (a *app) onEvent(e core.Event) {
+	a.terminalRevision++
+	if e.Type == "snapshot" {
+		a.setTerminals(e.Terminals)
+	} else {
+		a.updateSession(e.Type, e.Terminal, e.Data)
+	}
+	a.changed()
+}
+
+func (a *app) updateSession(kind, address string, data core.Session) {
+	if address == "" {
+		return
+	}
+	t := a.find(address)
+	items := a.inventory.Terminals
+	i := slices.IndexFunc(items, func(s core.Session) bool { return s.Address == address })
+	if kind == "finished" || kind == "removed" || data.State == "finished" {
+		if i >= 0 {
+			a.inventory.Terminals = slices.Delete(items, i, i+1)
+		}
+		delete(a.attention, address)
+		if t != nil {
+			t.PID, t.Status, t.Records = 0, core.ProgramStatus{}, nil
+		}
+		return
+	}
+	var item core.Session
+	if i >= 0 {
+		item = items[i]
+	} else if t != nil {
+		item = t.Session
+	}
+	if kind == "created" || kind == "restarted" || kind == "record" {
+		data.Address = address
+		data.ReportedDir = item.ReportedDir
+		item = data
+	} else if item.Address == "" {
+		return
+	}
+	switch kind {
+	case "status":
+		item.Status, item.Records = data.Status, data.Records
+	case "turn":
+		item.Turn = data.Turn
+	case "labels":
+		item.Labels = data.Labels
+	case "foreground":
+		item.Foreground.Name, item.Foreground.Cwd = data.Name, data.Cwd
+	case "title":
+		item.Title = data.Title
+	case "keep":
+		item.Keep = data.Keep
+	case "lost":
+		item.PID = 0
+		item.Status, item.Records = core.ProgramStatus{}, nil
+		if t != nil {
+			t.lost = true
+		}
+	}
+	if i < 0 {
+		a.inventory.Terminals = append(items, item)
+	} else {
+		items[i] = item
+	}
+	a.observe(item)
+	if t != nil {
+		if kind == "restarted" || t.recovered(item) {
+			a.attach(item, t, t == a.active.Peek())
+		} else {
+			t.Session = item
+		}
+	}
+}

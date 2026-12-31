@@ -1,0 +1,38 @@
+package desktop
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"myherdr/internal/config"
+	"myherdr/internal/core"
+)
+
+func TestProgressScanner(t *testing.T) {
+	var p progressScanner
+	var got []string
+	b := []byte("text\x1b]9;4;1;0\a\x1b]9;4;2;22\x1b\\\x1b]9;4;3;\a\x1b]9;4;4;90\a\x1b]9;4;1;200\a\x1b]9;4;1;4\x18\a\x1b]9;4;1;" + strings.Repeat("0", 1024) + "\a\x1b]0;hello\a\x1b]9;4;0;\a")
+	for _, c := range b {
+		p.feed([]byte{c}, func(v string) { got = append(got, v) })
+	}
+	if !slices.Equal(got, []string{"0%", "出错 22%", "进行中", "暂停 90%", ""}) {
+		t.Fatal(got)
+	}
+}
+
+func TestAgentStatus(t *testing.T) {
+	zero := 0
+	item := core.Session{Address: "dev/t1", Title: "shell", Status: core.ProgramStatus{State: "working", Title: "构建\n任务", App: "maki", Progress: &zero}, Records: map[string]core.ProgramStatus{"test": {State: "blocked", Kind: "question", Msg: "继续？"}}}
+	a := newApp(config.Config{})
+	defer a.shutdown()
+	a.setTerminals([]core.Session{item})
+	if sessionLabel(item) != "构建 任务" || statusText(a.program(item)) != "工作中 0%" || !strings.Contains(a.details(item), "等待回答") {
+		t.Fatal(a.details(item))
+	}
+	a.updateSession("status", item.Address, core.Session{Status: core.ProgramStatus{State: "done"}})
+	latest := a.inventory.Terminals[0]
+	if statusText(a.program(latest)) != "已完成" || sessionLabel(latest) != "shell" || len(latest.Records) != 0 {
+		t.Fatal(latest)
+	}
+}

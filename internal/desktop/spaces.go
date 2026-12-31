@@ -1,0 +1,98 @@
+package desktop
+
+import (
+	"path"
+	"strings"
+
+	"myherdr/internal/core"
+)
+
+type spaceKey struct {
+	host, id string
+}
+
+type spaceGroup struct {
+	key       spaceKey
+	name      string
+	terminals []core.Session
+}
+
+func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
+	byID := make(map[string]core.Session)
+	for _, item := range inventory.Terminals {
+		if item.Host() == host {
+			byID[item.ID()] = item
+		}
+	}
+
+	owners := make(map[string]string)
+	var groups []spaceGroup
+	indices := make(map[string]int)
+	for _, space := range inventory.Spaces[host] {
+		group := spaceGroup{key: spaceKey{host, space.ID}, name: space.Name}
+		for _, id := range space.Terminals {
+			item, live := byID[id]
+			if live && owners[id] == "" {
+				owners[id] = space.ID
+				delete(byID, id)
+				group.terminals = append(group.terminals, item)
+			}
+		}
+		indices[space.ID] = len(groups)
+		groups = append(groups, group)
+	}
+
+	var resolve func(string) string
+	resolve = func(id string) string {
+		if space, ok := owners[id]; ok {
+			return space
+		}
+		item := byID[id]
+		owners[id] = strings.TrimSpace(item.Labels["herdr.space"])
+		if owners[id] == "" && item.Parent != "" {
+			parent := core.Session{Address: item.Parent}
+			if parent.Host() == "" || parent.Host() == host {
+				owners[id] = resolve(parent.ID())
+			}
+		}
+		return owners[id]
+	}
+	var ungrouped []core.Session
+	for _, item := range inventory.Terminals {
+		if _, remaining := byID[item.ID()]; item.Host() != host || !remaining {
+			continue
+		}
+		if space := resolve(item.ID()); space == "" {
+			ungrouped = append(ungrouped, item)
+		} else {
+			i, ok := indices[space]
+			if !ok {
+				i = len(groups)
+				indices[space] = i
+				groups = append(groups, spaceGroup{key: spaceKey{host, space}})
+			}
+			groups[i].terminals = append(groups[i].terminals, item)
+		}
+	}
+	for i := range groups {
+		group := &groups[i]
+		if group.name != "" {
+			continue
+		}
+		folder := ""
+		if len(group.terminals) > 0 {
+			folder = group.terminals[0].Directory()
+		}
+		if folder == "" && i < len(inventory.Spaces[host]) {
+			folder = inventory.Spaces[host][i].Folder
+		}
+		group.name = group.key.id
+		if folder != "" {
+			group.name = path.Base(strings.ReplaceAll(folder, `\`, "/"))
+		}
+	}
+	if len(ungrouped) > 0 {
+		groups = append(groups, spaceGroup{key: spaceKey{host: host}, name: "未分组", terminals: ungrouped})
+	}
+	return groups
+}

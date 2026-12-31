@@ -23,10 +23,14 @@ type Stream struct {
 	options AttachOptions
 	address string
 	ready   chan struct{}
+	channelReader
+	err error
+}
+
+type channelReader struct {
 	wire    *protocol.Wire
 	channel uint32
 	pending []byte
-	err     error
 }
 
 func (c Client) NewStream(parent context.Context, address string, options AttachOptions) *Stream {
@@ -83,6 +87,10 @@ func (s *Stream) Read(buf []byte) (int, error) {
 	if err := s.wait(); err != nil {
 		return 0, err
 	}
+	return s.channelReader.Read(buf)
+}
+
+func (s *channelReader) Read(buf []byte) (int, error) {
 	for len(s.pending) == 0 {
 		ch, kind, p, err := s.wire.Receive()
 		if err != nil {

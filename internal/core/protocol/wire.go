@@ -17,9 +17,10 @@ const (
 )
 
 type Wire struct {
-	reader *bufio.Reader
-	writer io.Writer
-	mu     sync.Mutex
+	reader    *bufio.Reader
+	writer    io.Writer
+	mu        sync.Mutex
+	requestID int
 }
 
 func New(reader *bufio.Reader, writer io.Writer) *Wire {
@@ -76,7 +77,7 @@ func decodeReply(p []byte, out any) error {
 	return json.Unmarshal(r.Result, out)
 }
 
-func (w *Wire) Request(method string, params any, out any) error {
+func (w *Wire) hello() error {
 	if _, err := io.WriteString(w.writer, `{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}`+"\n"); err != nil {
 		return err
 	}
@@ -84,10 +85,17 @@ func (w *Wire) Request(method string, params any, out any) error {
 	if err != nil {
 		return err
 	}
-	if err = decodeReply(hello, nil); err != nil {
-		return err
+	return decodeReply(hello, nil)
+}
+
+func (w *Wire) Request(method string, params any, out any) error {
+	if w.requestID == 0 {
+		if err := w.hello(); err != nil {
+			return err
+		}
 	}
-	p, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	w.requestID++
+	p, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": w.requestID, "method": method, "params": params})
 	if err != nil {
 		return err
 	}

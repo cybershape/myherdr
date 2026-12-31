@@ -20,12 +20,28 @@ type Client struct {
 
 func (c Client) List(ctx context.Context) (Inventory, error) {
 	var list Inventory
-	err := c.call(ctx, "terminal.list", struct{}{}, &list)
-	return list, err
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	w, err := c.connect(ctx, "terminal.list", struct{}{}, &list)
+	if err != nil {
+		return Inventory{}, err
+	}
+	timer := time.AfterFunc(3*time.Second, cancel)
+	defer timer.Stop()
+	list.Spaces = make(map[string][]Space)
+	for _, machine := range append([]Machine{{State: "connected"}}, list.Machines...) {
+		if machine.State != "connected" || ctx.Err() != nil {
+			continue
+		}
+		if spaces, err := readSpaces(w, machine.Name); err == nil {
+			list.Spaces[machine.Name] = spaces
+		}
+	}
+	return list, nil
 }
 
 func (c Client) Run(ctx context.Context, host string) (Session, error) {
-	params := map[string]any{"no_parent": true, "wait": false}
+	params := map[string]any{"no_parent": true, "wait": false, "keep": true}
 	if host != "" {
 		params["on"] = host
 	}

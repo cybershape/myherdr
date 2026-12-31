@@ -6,13 +6,13 @@ import (
 	"myherdr/internal/config"
 	"myherdr/internal/core"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
 type app struct {
 	fonts                *ui.Signal[config.Fonts]
 	settingsOpen         *ui.Signal[bool]
+	clipboardWrite       bool
 	history              int
 	client               core.Client
 	ctx                  context.Context
@@ -20,10 +20,15 @@ type app struct {
 	post                 func(func())
 	inventory            core.Inventory
 	collapsed            map[string]bool
+	foldedSpaces         map[spaceKey]bool
 	tabs                 []*tab
 	active               *ui.Signal[*tab]
 	revision             *ui.Signal[int]
 	refreshing, creating bool
+	watching             bool
+	terminalRevision     uint64
+	attention            map[string]attention
+	windowActive         bool
 	listErr, actionErr   string
 	focused              ui.Element
 }
@@ -31,16 +36,19 @@ type app struct {
 func newApp(cfg config.Config) *app {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &app{
-		fonts:        ui.NewSignal(cfg.Fonts),
-		settingsOpen: ui.NewSignal(false),
-		history:      cfg.History,
-		client:       core.Client{HC: cfg.HC, SSH: cfg.SSH},
-		ctx:          ctx,
-		cancel:       cancel,
-		post:         mygo.RunOnMain,
-		collapsed:    make(map[string]bool),
-		active:       ui.NewSignal[*tab](nil),
-		revision:     ui.NewSignal(0),
+		fonts:          ui.NewSignal(cfg.Fonts),
+		settingsOpen:   ui.NewSignal(false),
+		clipboardWrite: cfg.ClipboardWrite,
+		history:        cfg.History,
+		client:         core.Client{HC: cfg.HC, SSH: cfg.SSH},
+		ctx:            ctx,
+		cancel:         cancel,
+		attention:      make(map[string]attention),
+		windowActive:   true,
+		collapsed:      make(map[string]bool),
+		foldedSpaces:   make(map[spaceKey]bool),
+		active:         ui.NewSignal[*tab](nil),
+		revision:       ui.NewSignal(0),
 	}
 }
 
@@ -59,6 +67,8 @@ func (a *app) refresh() {
 		return
 	}
 	a.refreshing = true
+	a.watch()
+	revision := a.terminalRevision
 	go func() {
 		list, err := a.client.List(a.ctx)
 		a.post(func() {
@@ -70,11 +80,9 @@ func (a *app) refresh() {
 				a.listErr = err.Error()
 			} else {
 				a.listErr = ""
-				a.inventory = list
-				for _, item := range list.Terminals {
-					if t := a.find(item.Address); t != nil {
-						t.Session = item
-					}
+				a.inventory.Machines, a.inventory.Spaces = list.Machines, list.Spaces
+				if revision == a.terminalRevision {
+					a.setTerminals(list.Terminals)
 				}
 			}
 			a.changed()
@@ -100,6 +108,7 @@ func (a *app) create(host string) {
 				a.actionErr = err.Error()
 			} else {
 				a.collapsed[host] = false
+				delete(a.foldedSpaces, spaceKey{host: host})
 				a.open(item)
 				a.refresh()
 			}

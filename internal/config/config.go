@@ -33,8 +33,9 @@ type Config struct {
 	HC  string `json:"hc"`
 	SSH string `json:"ssh"`
 	Fonts
-	History        int `json:"history"`
-	RefreshSeconds int `json:"refresh_seconds"`
+	ClipboardWrite bool `json:"clipboard_write"`
+	History        int  `json:"history"`
+	RefreshSeconds int  `json:"refresh_seconds"`
 }
 
 func configPath() (string, error) {
