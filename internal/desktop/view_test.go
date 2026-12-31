@@ -80,24 +80,30 @@ func TestSidebarNavigation(t *testing.T) {
 			t.Fatalf("expected %s after %v + %v, got %v", want, mods, key, p)
 		}
 	}
-	for _, mods := range []ui.Modifiers{ui.Cmd, ui.Cmd | ui.Shift} {
-		for _, id := range []string{"t1", "t6", "t7", "t2", "t5", "t4", "dev/t1"} {
-			step(mods, ui.KeyBracketRight, id)
-		}
-		step(mods, ui.KeyBracketRight, "t1")
-		step(mods, ui.KeyBracketLeft, "dev/t1")
+	step(ui.Cmd, ui.Key1, "t1")
+	step(ui.Alt, ui.Key2, "t1")
+	step(ui.Cmd, ui.Key2, "t5")
+	step(ui.Cmd, ui.Key3, "t4")
+	step(ui.Cmd, ui.Key4, "dev/t1")
+	step(ui.Cmd, ui.KeyBracketRight, "dev/t1")
+	step(ui.Cmd, ui.KeyBracketLeft, "dev/t1")
+	for _, id := range []string{"t1", "t6", "t7", "t2", "t5", "t4", "dev/t1"} {
+		step(ui.Cmd|ui.Shift, ui.KeyBracketRight, id)
 	}
+	step(ui.Cmd|ui.Shift, ui.KeyBracketRight, "t1")
+	step(ui.Cmd|ui.Shift, ui.KeyBracketLeft, "dev/t1")
 	if err := v.Click("Fold This computer / myherdr"); err != nil {
 		t.Fatal(err)
 	}
 	step(ui.Cmd|ui.Shift, ui.KeyBracketRight, "t4")
 	v.KeyPress(ui.Cmd, ui.KeyB)
-	step(ui.Cmd, ui.KeyBracketLeft, "dev/t1")
+	step(ui.Cmd, ui.KeyBracketLeft, "t4")
+	step(ui.Cmd|ui.Shift, ui.KeyBracketLeft, "dev/t1")
 	step(ui.Cmd|ui.Shift, ui.KeyBracketLeft, "t4")
 	a.unavailable["dev"] = true
 	a.changed()
 	v.Frame()
-	step(ui.Cmd, ui.KeyBracketRight, "t4")
+	step(ui.Cmd|ui.Shift, ui.KeyBracketRight, "t4")
 	if a.actionErr != "" {
 		t.Fatal(a.actionErr)
 	}
@@ -200,7 +206,7 @@ func TestWorkspace(t *testing.T) {
 	})
 	first := a.active.Peek()
 	bounds, ok := v.Find("Pane t1")
-	if !ok || bounds.Y != 8 || bounds.H != 560-16 {
+	if !ok || bounds.Y != 4 || bounds.H != 560-8 {
 		t.Fatalf("terminal should occupy the full padded height: %v", bounds)
 	}
 	for _, label := range []string{"Switch to t1", "Close Tab t1", "New Terminal on Current Machine", "This computer/t1"} {

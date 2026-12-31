@@ -348,10 +348,8 @@ func (a *app) cycleRow(delta int) {
 func (a *app) sidebarShortcuts() {
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newSpace(a.currentHost(), "") })
-	for _, mods := range []ui.Modifiers{ui.Cmd, ui.Cmd | ui.Shift} {
-		ui.Shortcut(mods, ui.KeyBracketRight, func() { a.cycleRow(1) })
-		ui.Shortcut(mods, ui.KeyBracketLeft, func() { a.cycleRow(-1) })
-	}
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.cycleRow(1) })
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.cycleRow(-1) })
 	ui.Shortcut(ui.Alt, ui.Key0, func() {
 		if a.numberTimer != nil {
 			a.numberTimer.Stop()
@@ -369,7 +367,7 @@ func (a *app) sidebarShortcuts() {
 				a.selectSpace(a.spaceOrder[i])
 			}
 		})
-		ui.Shortcut(ui.Alt, key, func() {
+		ui.Shortcut(ui.Cmd, key, func() {
 			if i < len(a.agentOrder) {
 				a.open(a.agentOrder[i])
 				a.showNumbers.Set(false)

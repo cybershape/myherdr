@@ -381,8 +381,8 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 		a.treeBody(lines, func() {
 			if index > 0 && index <= 9 {
 				ui.Dynamic(func() {
-					if a.showNumbers.Get() || ui.Current().Modifiers()&ui.Alt != 0 {
-						a.badge(index, "alt", 16)
+					if a.showNumbers.Get() || ui.Current().Modifiers()&ui.Cmd != 0 {
+						a.badge(index, "cmd", 16)
 					}
 				})
 			}

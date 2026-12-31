@@ -43,6 +43,8 @@ func (a *app) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
 	ui.Shortcut(ui.Cmd, ui.KeyD, func() { a.splitPane("row") })
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyD, func() { a.splitPane("column") })
+	ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, func() { a.cyclePane(-1) })
+	ui.Shortcut(ui.Cmd, ui.KeyBracketRight, func() { a.cyclePane(1) })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
 	width := ui.NewSignal(a.side.Width)
@@ -50,15 +52,7 @@ func (a *app) view() {
 		ui.Column().Style(expand, s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
 	}, func() {
 		ui.Column().Style(expand, s.Overflow(s.Clip)).Children(func() {
-			ui.Dynamic(func() {
-				if a.sidebarHidden.Get() {
-					left := ui.Current().TitleBar().Get().Left
-					ui.Row().DragWindow().Style(s.Height(titleBarHeight), s.NoShrink(true), s.Align(s.Center), s.PaddingLeft(left+8)).Children(func() {
-						a.sidebarLayout().iconButton("sidebar", "Show sidebar", a.toggleSidebar)
-					})
-				}
-			})
-			ui.Column().Style(expand, s.Background(a.terminalBackground), s.Padding(8, 10), s.Overflow(s.Clip)).Children(func() {
+			ui.Column().Style(expand, s.Background(a.terminalBackground), s.Padding(4), s.Overflow(s.Clip)).Children(func() {
 				ui.Dynamic(a.paneView)
 			})
 			ui.Dynamic(a.terminalAlert)

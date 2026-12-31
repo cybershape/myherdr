@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"math"
 	"slices"
 
 	"myherdr/internal/core"
@@ -52,6 +53,26 @@ func prunePane(node core.Pane, finished func(string) bool) (core.Pane, bool) {
 	}
 	node.Children = children
 	return node, true
+}
+
+func (a *app) cyclePane(delta int) {
+	active := a.active.Peek()
+	if active == nil {
+		return
+	}
+	ids := active.owner.layout.Terminals
+	index := slices.Index(ids, active.ID())
+	if index < 0 {
+		return
+	}
+	for step := 1; step < len(ids); step++ {
+		index = (index + delta + len(ids)) % len(ids)
+		p := a.find(paneAddress(active.Host(), ids[index]))
+		if p != nil && p.owner == active.owner {
+			a.activate(p)
+			return
+		}
+	}
 }
 
 func (a *app) paneView() {
@@ -106,6 +127,31 @@ func containsPane(p core.Pane, id string) bool {
 		}
 	}
 	return false
+}
+
+func (p *terminalPane) renderTerminal() {
+	ctx := ui.Current()
+	height := ui.NewSignal(s.Fill)
+	area := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.Center))
+	area.Children(func() {
+		p.view = terminal.View(p.term).Style(s.Width(s.Fill), s.Height(height), s.MaxHeight(s.Fill))
+	})
+	ui.AfterFrame(func() {
+		row, padding, ok := p.term.RowMetrics()
+		if !ok {
+			return
+		}
+		scale := ctx.Scale().Get() * ctx.Zoom()
+		pixels := func(dip float32) int { return int(math.Round(float64(dip * scale))) }
+		total := pixels(area.LayoutBounds().H)
+		available := total - 2*pixels(padding)
+		cell := max(1, pixels(row))
+		if available < cell {
+			height.Set(s.Fill)
+			return
+		}
+		height.Set(s.Px(float32(total-available%cell) / scale))
+	})
 }
 
 func (a *app) renderPane(group *tab, node core.Pane, size s.Attr) {
@@ -165,9 +211,8 @@ func (a *app) renderPane(group *tab, node core.Pane, size s.Attr) {
 			a.activate(p)
 		}
 	}).Children(func() {
-		content := func() { p.view = terminal.View(p.term).Style(s.Width(s.Fill), s.Height(s.Fill)) }
 		if len(group.layout.Terminals) == 1 {
-			content()
+			p.renderTerminal()
 			return
 		}
 		ctx := ui.Current()
@@ -178,6 +223,6 @@ func (a *app) renderPane(group *tab, node core.Pane, size s.Attr) {
 					return accent
 				}
 				return border
-			}), s.Padding(3)).Children(content)
+			}), s.Padding(3)).Children(p.renderTerminal)
 	})
 }

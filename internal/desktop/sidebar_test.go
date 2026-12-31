@@ -613,9 +613,19 @@ func TestSidebarTree(t *testing.T) {
 	if !v.HasText("Run tests") || !v.HasText("dotfiles") {
 		t.Fatal(v.Texts())
 	}
+	v.HoldModifiers(ui.Cmd)
+	if _, ok := v.Find("cmd+1"); !ok {
+		t.Fatal("missing agent badge while holding Cmd")
+	}
+	for _, mods := range []ui.Modifiers{0, ui.Alt} {
+		v.HoldModifiers(mods)
+		if _, ok := v.Find("cmd+1"); ok {
+			t.Fatalf("unexpected agent badge with modifiers %v", mods)
+		}
+	}
 	v.KeyPress(ui.Alt, ui.Key0)
-	if _, ok := v.Find("alt+1"); !ok {
-		t.Fatal("missing agent badge")
+	if _, ok := v.Find("cmd+1"); !ok {
+		t.Fatal("missing agent badge after Alt+0")
 	}
 	if err := v.RightClick("This computer / dotfiles"); err != nil {
 		t.Fatal(err)

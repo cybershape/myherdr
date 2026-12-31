@@ -3,6 +3,7 @@ package desktop
 import (
 	"bytes"
 	"math"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"myherdr/internal/config"
 	"myherdr/internal/core"
 
+	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -96,6 +98,94 @@ func testReplayResize(t *testing.T, ordered bool) {
 	wait(func() bool { return strings.HasSuffix(term.Text(), "$ after") })
 	if strings.Count(term.Text(), "$") != 1 {
 		t.Fatal(term.Text())
+	}
+}
+
+func TestTerminalGridCentered(t *testing.T) {
+	fonts := config.DefaultFonts()
+	conn, peer := net.Pipe()
+	defer peer.Close()
+	term, err := terminal.New(terminal.Options{Conn: conn, Font: terminalFont(fonts)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	pane := &terminalPane{term: term}
+	v := ui.NewTester(pane.renderTerminal, 400, 205)
+	defer v.Close()
+	check := func(scale float32) {
+		t.Helper()
+		v.Frame()
+		v.Frame()
+		term.Feed([]byte("\x1b[?25l\x1b[48;2;255;0;255m\x1b[2J\x1b[Hfirst\r\nsecond"))
+		v.Frame()
+		frame := v.Image()
+		mark := []byte{255, 0, 255, 255, 255, 0, 255, 255}
+		first, last := bytes.Index(frame.Pix, mark), bytes.LastIndex(frame.Pix, mark)
+		if first < 0 {
+			t.Fatal("missing terminal background")
+		}
+		top, bottom := first/frame.Stride, frame.Bounds().Dy()-1-last/frame.Stride
+		if top-bottom > 1 || bottom-top > 1 {
+			t.Errorf("grid margins: top %d, bottom %d", top, bottom)
+		}
+		row, padding, _ := term.RowMetrics()
+		_, rows := term.Size()
+		remaining := float32(frame.Bounds().Dy()) - (2*padding+float32(rows)*row)*scale
+		if remaining < -0.01 || remaining >= row*scale {
+			t.Errorf("unexpected height left after %d rows: %g", rows, remaining)
+		}
+	}
+	check(1)
+	row, padding, _ := term.RowMetrics()
+	point := ui.Point{X: 15, Y: pane.view.Bounds().Y + padding + row - 1}
+	v.ClickAt(point)
+	v.ClickAt(point)
+	if got := term.Selection().Text; got != "first" {
+		t.Fatalf("selected %q at the bottom of the first row", got)
+	}
+	term.ClearSelection()
+	v.Resize(400, 238)
+	check(1)
+	fonts.TerminalSize += 3
+	term.SetFont(terminalFont(fonts))
+	check(1)
+	v.SetScale(2)
+	v.SetZoom(1.1)
+	check(2.2)
+}
+
+func TestSidebarCollapseKeepsTerminalHeight(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(config.Config{HC: exe, Fonts: config.DefaultFonts()})
+	v := ui.NewTester(a.view, 1100, 680)
+	defer v.Close()
+	defer a.shutdown()
+	a.open(core.Session{Address: "t1"})
+	v.Frame()
+	before, ok := v.Find("Pane t1")
+	if !ok {
+		t.Fatal("terminal pane missing")
+	}
+	if err := v.Click("Hide sidebar (Cmd+B)"); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	after, ok := v.Find("Pane t1")
+	if !ok || after.Y != before.Y || after.H != before.H || after.X != 4 || after.Y != 4 || after.W != 1092 || after.H != 672 {
+		t.Fatalf("terminal bounds before collapse %v, after %v", before, after)
+	}
+	if _, ok := v.Find("Show sidebar"); ok {
+		t.Fatal("sidebar button still visible")
+	}
+	v.KeyPress(ui.Cmd, ui.KeyB)
+	v.Frame()
+	if restored, ok := v.Find("Pane t1"); !ok || restored != before {
+		t.Fatalf("terminal bounds after restoring sidebar %v, want %v", restored, before)
 	}
 }
 
@@ -245,6 +335,17 @@ func TestSplitPanes(t *testing.T) {
 	if !v.HasText("Terminal unavailable · t3") || len(a.tabs) != 1 || len(a.panes) != 2 {
 		t.Fatal(v.Texts(), len(a.tabs), len(a.panes))
 	}
+	cycle := func(key ui.Key, want string) {
+		t.Helper()
+		v.KeyPress(ui.Cmd, key)
+		v.Frame()
+		p := a.active.Peek()
+		if p == nil || p.Address != want || p.owner.current != p || !p.view.Focused() {
+			t.Fatalf("expected focus on %s after Cmd+%v, got %v", want, key, p)
+		}
+	}
+	cycle(ui.KeyBracketRight, "t1")
+	cycle(ui.KeyBracketLeft, "t2")
 	a.onEvent(core.Event{Type: "created", Terminal: "t3", Data: core.Session{Name: "zsh"}})
 	v.Frame()
 	bounds := func(id string) ui.Rect {
@@ -352,6 +453,10 @@ func TestSplitPanes(t *testing.T) {
 		t.Fatal("lost pane selection")
 	}
 	checkLayout()
+	cycle(ui.KeyBracketRight, "t2")
+	cycle(ui.KeyBracketRight, "t3")
+	cycle(ui.KeyBracketLeft, "t2")
+	cycle(ui.KeyBracketLeft, "t1")
 	other := a.find("t2")
 	a.onEvent(core.Event{Type: "restarted", Terminal: "t2", Data: core.Session{PID: 88, Keep: true}})
 	v.Frame()
