@@ -149,6 +149,10 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 			a.inventory.Terminals = slices.Delete(items, i, i+1)
 		}
 		delete(a.attention, address)
+		if a.side.Times[address].State == "working" {
+			delete(a.side.Times, address)
+			a.saveSidebar()
+		}
 		a.finished[address] = true
 		return
 	}

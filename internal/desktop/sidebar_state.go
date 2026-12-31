@@ -18,9 +18,21 @@ import (
 )
 
 type location struct{ host, folder string }
+
+const (
+	spinnerComet uint8 = iota + 1
+	spinnerLoop
+	spinnerBlocks
+	spinnerEclipse
+	spinnerAtom
+	spinnerWave
+	spinnerCount = spinnerWave
+)
+
 type agentTime struct {
-	State string
-	Since time.Time
+	State   string
+	Since   time.Time
+	Spinner uint8 `json:",omitempty"`
 }
 
 const defaultSidebarWidth = 340
@@ -35,6 +47,7 @@ type sidebarState struct {
 	MachineIcons     map[string]string `json:",omitempty"`
 	Colors           map[string]int
 	Times            map[string]agentTime
+	LastSpinner      uint8 `json:",omitempty"`
 	GuardOff, Hidden bool
 }
 
@@ -195,7 +208,12 @@ func (a *app) updateSidebar() {
 	busy := 0
 	for _, p := range a.inventory.Terminals {
 		st := a.program(p).State
+		stamp := a.side.Times[p.Address]
 		if st == "" {
+			if stamp.State == "working" {
+				delete(a.side.Times, p.Address)
+				changed = true
+			}
 			continue
 		}
 		if st == "working" && a.client.SSH == "" && p.Host() == "" && p.State == "live" {
@@ -204,10 +222,17 @@ func (a *app) updateSidebar() {
 		if st == "done" {
 			st = "idle"
 		}
-		if a.side.Times[p.Address].State != st {
-			a.side.Times[p.Address] = agentTime{st, now}
-			changed = true
+		if stamp.State != st {
+			stamp = agentTime{State: st, Since: now}
+		} else if st != "working" || stamp.Spinner != 0 {
+			continue
 		}
+		if st == "working" {
+			a.side.LastSpinner = a.side.LastSpinner%spinnerCount + 1
+			stamp.Spinner = a.side.LastSpinner
+		}
+		a.side.Times[p.Address] = stamp
+		changed = true
 	}
 	if changed {
 		for id, stamp := range a.side.Times {

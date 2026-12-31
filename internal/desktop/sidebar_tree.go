@@ -13,6 +13,7 @@ type sideTab struct {
 	lead          core.Session
 	panes         []core.Session
 	title, state  string
+	spinner       uint8
 	agents, index int
 	children      []*sideTab
 }
@@ -146,6 +147,7 @@ func (a *app) spaceTabs(g spaceGroup) []*sideTab {
 			}
 			if priority(st) > priority(t.state) {
 				t.state = st
+				t.spinner = a.side.Times[p.Address].Spinner
 			}
 		}
 		if len(t.panes) == 0 {
@@ -175,6 +177,7 @@ func (a *app) spaceTabs(g spaceGroup) []*sideTab {
 				t.children = append(t.children, child)
 				if t.state != "" && (child.state == "blocked" || child.state == "working" && t.state == "idle") {
 					t.state = child.state
+					t.spinner = child.spinner
 				}
 			}
 		}

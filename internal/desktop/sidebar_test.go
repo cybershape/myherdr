@@ -1,12 +1,14 @@
 package desktop
 
 import (
+	"image"
 	"math"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/plugins/loading"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"myherdr/internal/config"
@@ -216,23 +218,14 @@ func TestSidebarSpacing(t *testing.T) {
 }
 
 func TestSidebarStatusAnimations(t *testing.T) {
-	for _, tc := range []struct {
-		state  string
-		period int64
-	}{
-		{"working", 1000},
-		{"blocked", 900},
-	} {
-		t.Run(tc.state, func(t *testing.T) {
+	for _, name := range []string{"working", "blocked"} {
+		t.Run(name, func(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				for _, reduced := range []bool{false, true} {
-					state := ui.NewSignal(tc.state)
-					view := func(ms int64) *ui.Tester {
-						return ui.NewTesterWith(func() {
-							ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get()) })
-						}, 32, 32, ui.TesterOptions{Now: time.UnixMilli(ms), Dark: dark, ReduceMotion: reduced})
-					}
-					v := view(100)
+					state := ui.NewSignal(name)
+					opts := ui.TesterOptions{Now: time.UnixMilli(100), Dark: dark, ReduceMotion: reduced}
+					view := func() { ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get(), 0) }) }
+					v := ui.NewTesterWith(view, 32, 32, opts)
 					defer v.Close()
 					frame := v.Image()
 					first := frame.Pix
@@ -241,14 +234,24 @@ func TestSidebarStatusAnimations(t *testing.T) {
 					for i := 0; i < len(first); i += 4 {
 						tint += (int(first[i+2]) - int(bg.B)) - (int(first[i]) - int(bg.R))
 					}
-					if tc.state == "working" && tint <= 0 || tc.state == "blocked" && tint >= 0 {
+					if name == "working" && tint <= 0 || name == "blocked" && tint >= 0 {
 						t.Fatalf("unexpected blue-red balance %d in dark=%t", tint, dark)
 					}
-					later := view(100 + tc.period)
-					repeated := later.Image().Pix
-					later.Close()
-					if !slices.Equal(first, repeated) {
-						t.Fatalf("marker should repeat after %d ms", tc.period)
+					if name == "working" {
+						comet := ui.NewTesterWith(func() {
+							loading.Comet(loading.Options{Size: 16, Color: sideBlue})
+						}, 32, 32, opts)
+						defer comet.Close()
+						if !slices.Equal(first, comet.Image().Pix) {
+							t.Fatal("working marker should match MyGo Comet")
+						}
+					} else {
+						opts.Now = opts.Now.Add(900 * time.Millisecond)
+						later := ui.NewTesterWith(view, 32, 32, opts)
+						defer later.Close()
+						if !slices.Equal(first, later.Image().Pix) {
+							t.Fatal("blocked marker should repeat after 900 ms")
+						}
 					}
 					v.Advance(300 * time.Millisecond)
 					if slices.Equal(first, v.Image().Pix) != reduced {
@@ -267,23 +270,132 @@ func TestSidebarStatusAnimations(t *testing.T) {
 	}
 }
 
-func TestSidebarPulseDot(t *testing.T) {
+func TestSidebarWorkingRotation(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	a.inventory.Terminals = []core.Session{{Address: "first"}, {Address: "second"}}
+	first, second := &a.inventory.Terminals[0], &a.inventory.Terminals[1]
+	first.Status.State = "working"
+	a.updateSidebar()
+	initial := a.side.Times[first.Address]
+	if initial.Spinner != spinnerComet {
+		t.Fatal("first task should start with Comet")
+	}
+	for i, want := range []uint8{spinnerLoop, spinnerBlocks, spinnerEclipse, spinnerAtom, spinnerWave, spinnerComet} {
+		second.Status.State = []string{"idle", "done", "blocked", ""}[i%4]
+		a.updateSidebar()
+		second.Status.State = "working"
+		a.updateSidebar()
+		second.Status.Title = "updated"
+		a.updateSidebar()
+		if got := a.side.Times[second.Address].Spinner; got != want {
+			t.Fatalf("run %d got spinner %d, want %d", i, got, want)
+		}
+		if a.side.Times[first.Address] != initial {
+			t.Fatal("another task starting should not change a running task")
+		}
+	}
+	a.updateSession("finished", "second", core.Session{})
+	a.updateSession("created", "second", core.Session{Status: core.ProgramStatus{State: "working"}})
+	a.updateSidebar()
+	if a.side.Times["second"].Spinner != spinnerLoop {
+		t.Fatal("reusing a finished terminal should advance the spinner")
+	}
+}
+
+func TestSidebarWorkingGroup(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	a.inventory.Terminals = []core.Session{
+		{Address: "parent", Status: core.ProgramStatus{State: "idle"}},
+		{Address: "child", Parent: "parent", Status: core.ProgramStatus{State: "working"}},
+	}
+	since := time.Now().Add(-time.Hour)
+	a.side.Times["child"] = agentTime{State: "working", Since: since}
+	a.side.LastSpinner = spinnerComet
+	a.updateSidebar()
+	if a.side.Times["child"].Since != since {
+		t.Fatal("assigning a spinner to an existing task should preserve its start time")
+	}
+	g := spaceGroup{terminals: a.inventory.Terminals, tabs: []core.SpaceTab{{Terminals: []string{"parent"}}}}
+	row := a.spaceTabs(g)[0]
+	if row.spinner != spinnerLoop || row.children[0].spinner != row.spinner {
+		t.Fatal("parent should show the running child's spinner")
+	}
+}
+
+func TestSidebarWorkingSpinners(t *testing.T) {
+	for spinner, render := range map[uint8]func(...loading.Options) ui.Element{
+		spinnerComet: loading.Comet, spinnerLoop: nil, spinnerBlocks: loading.Blocks,
+		spinnerEclipse: loading.Eclipse, spinnerAtom: loading.Atom, spinnerWave: loading.Wave,
+	} {
+		for _, reduced := range []bool{false, true} {
+			opts := ui.TesterOptions{Now: time.UnixMilli(100), ReduceMotion: reduced}
+			v := ui.NewTesterWith(func() { sidebarLayout{unit: 1}.statusMark("working", spinner) }, 32, 32, opts)
+			defer v.Close()
+			first := v.Image().Pix
+			v.Advance(6 * time.Second)
+			if render != nil {
+				want := ui.NewTesterWith(func() { render(loading.Options{Size: 16, Color: sideBlue, FrameRate: 30}) }, 32, 32, opts)
+				defer want.Close()
+				want.Advance(6 * time.Second)
+				if !slices.Equal(v.Image().Pix, want.Image().Pix) {
+					t.Fatalf("spinner %d should stay on the same animation", spinner)
+				}
+			} else if slices.Equal(first, v.Image().Pix) != reduced {
+				t.Fatalf("unexpected Loop motion with reduced motion %t", reduced)
+			}
+		}
+	}
+}
+
+func TestSidebarLoop(t *testing.T) {
+	render := func(ms int64) *image.RGBA {
+		v := ui.NewTesterWith(func() {
+			sidebarLayout{unit: 3}.statusMark("working", spinnerLoop)
+		}, 48, 48, ui.TesterOptions{Now: time.UnixMilli(ms)})
+		defer v.Close()
+		return v.Image()
+	}
+	blue := func(frame *image.RGBA, x, y int) int {
+		c := frame.RGBAAt(x, y)
+		return int(c.B) - int(c.R)
+	}
+	start, mid := render(0), render(800)
+	peak := blue(start, 4, 24)
+	if peak <= 0 || blue(mid, 43, 24) < peak-3 {
+		t.Fatal("Loop should highlight the left arc first and the right arc after 800 ms")
+	}
+	for _, track := range []int{blue(start, 12, 32), blue(start, 43, 24), blue(mid, 4, 24)} {
+		if math.Abs(float64(track)/float64(peak)-0.2) > 0.03 {
+			t.Fatalf("expected a 20%% track, got blue intensity %d of %d", track, peak)
+		}
+	}
+	wrap := render(1360)
+	if blue(wrap, 35, 32) < peak-3 || blue(wrap, 12, 15) < peak-3 {
+		t.Fatal("Loop should keep both ends of the highlight when crossing the path origin")
+	}
+	if !slices.Equal(start.Pix, render(1600).Pix) {
+		t.Fatal("Loop should repeat after 1600 ms")
+	}
+}
+
+func TestSidebarPulse(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, reduced := range []bool{false, true} {
 			state := ui.NewSignal("done")
-			newView := func(ms int64) *ui.Tester {
-				return ui.NewTesterWith(func() {
-					ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get()) })
-				}, 32, 32, ui.TesterOptions{Now: time.UnixMilli(ms), Dark: dark, ReduceMotion: reduced})
-			}
-			v := newView(1200)
+			opts := ui.TesterOptions{Now: time.UnixMilli(100), Dark: dark, ReduceMotion: reduced}
+			v := ui.NewTesterWith(func() {
+				ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get(), 0) })
+			}, 32, 32, opts)
 			defer v.Close()
 			start := v.Image().Pix
-			later := newView(2400)
-			repeated := later.Image().Pix
-			later.Close()
-			if !slices.Equal(start, repeated) {
-				t.Fatal("pulse should repeat after 1200 ms")
+			pulse := ui.NewTesterWith(func() {
+				loading.Pulse(loading.Options{Size: 16, Color: sideGreen})
+			}, 32, 32, opts)
+			defer pulse.Close()
+			if !slices.Equal(start, pulse.Image().Pix) {
+				t.Fatal("done marker should match MyGo Pulse")
 			}
 			v.Advance(600 * time.Millisecond)
 			peak := v.Image()

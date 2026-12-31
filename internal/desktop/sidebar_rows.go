@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/plugins/loading"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"myherdr/internal/core"
@@ -260,17 +261,6 @@ var (
 	rippleFade   = ui.CubicBezier(0.3, 0.61, 0.355, 1)
 )
 
-func drawFadeArc(p *ui.Painter, r ui.Rect) {
-	var angle float32
-	if !p.ReduceMotion() {
-		angle = 360 * float32(p.Now().UnixMilli()%1000) / 1000
-		p.AnimationFrameRate(30)
-	}
-	p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
-		p.Icon(iconSVG("fade-arc"), r, sideBlue)
-	})
-}
-
 func drawRipple(p *ui.Painter, r ui.Rect) {
 	const period = 1800
 	elapsed := int64(180)
@@ -288,42 +278,57 @@ func drawRipple(p *ui.Painter, r ui.Rect) {
 	}
 }
 
-var pulseEase = ui.CubicBezier(0.42, 0, 0.58, 1)
+const loopCurve = "c -2 -2.7 -3.6 -4 -5.5 -4 a 4 4 0 0 0 0 8 c 1.9 0 3.5 -1.3 5.5 -4" +
+	"s 3.6 -4 5.5 -4 a 4 4 0 0 1 0 8 c -1.9 0 -3.5 -1.3 -5.5 -4"
 
-func drawPulseDot(p *ui.Painter, r ui.Rect) {
-	const period = 1200
-	radius := min(r.W, r.H) * 3.5 / 16
-	color := sideGreen
+var loopTwoLaps = ui.MustParsePath("M0 0" + loopCurve + loopCurve)
+
+func drawLoop(p *ui.Painter, r ui.Rect) {
+	const period = 1600
+	var phase float32
 	if !p.ReduceMotion() {
-		elapsed := p.Now().UnixMilli() % period
-		phase := float32(min(elapsed, period-elapsed)) / (period / 2)
-		pulse := pulseEase(phase)
-		radius *= 1 + 0.5*pulse
-		color = color.Alpha(0.8 + 0.2*pulse)
+		phase = float32(p.Now().UnixMilli()%period) / period
 		p.AnimationFrameRate(30)
 	}
-	var dot ui.Path
-	dot.Circle(r.X+r.W/2, r.Y+r.H/2, radius)
-	p.FillPath(&dot, color)
+	scale := min(r.W, r.H) * (44.0 / 43) / 24
+	p.Transform(ui.Matrix{A: scale, D: scale, X: r.X + r.W/2, Y: r.Y + r.H/2}, func() {
+		loop := *loopTwoLaps
+		p.StrokePath(loop.Trim(0, 0.5), 2.5, sideBlue.Alpha(0.2))
+		p.StrokePath(loop.Trim(phase/2, (phase+0.3)/2), 2.5, sideBlue)
+	})
 }
 
-func (a sidebarLayout) statusMark(state string) {
-	if state == "" {
-		return
-	}
-	mark := a.centerIcon(16).Label(state).Role(ui.RoleStatus)
+func (a sidebarLayout) statusMark(state string, spinner uint8) {
+	var mark ui.Element
 	switch state {
+	case "":
+		return
 	case "working":
-		mark.Draw(drawFadeArc)
+		opts := loading.Options{Size: 16 * a.unit, Color: sideBlue, FrameRate: 30}
+		switch spinner {
+		case spinnerLoop:
+			mark = a.centerIcon(16).Draw(drawLoop)
+		case spinnerBlocks:
+			mark = loading.Blocks(opts)
+		case spinnerEclipse:
+			mark = loading.Eclipse(opts)
+		case spinnerAtom:
+			mark = loading.Atom(opts)
+		case spinnerWave:
+			mark = loading.Wave(opts)
+		default:
+			mark = loading.Comet(opts)
+		}
 	case "done":
-		mark.Draw(drawPulseDot)
+		mark = loading.Pulse(loading.Options{Size: 16 * a.unit, Color: sideGreen, FrameRate: 30})
 	case "blocked":
-		mark.Draw(drawRipple)
+		mark = a.centerIcon(16).Draw(drawRipple)
 	default:
-		mark.Children(func() {
+		mark = a.centerIcon(16).Children(func() {
 			a.centerIcon(7).Style(s.Radius(4*a.unit), s.BorderWidth(1.5*a.unit), s.BorderColor(s.Hex("#989898")))
 		})
 	}
+	mark.Label(state).Role(ui.RoleStatus)
 }
 func blockedChildren(rows []*sideTab) (out []*sideTab) {
 	for _, t := range rows {
@@ -425,7 +430,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 					ui.Text(value)
 					a.tailCell().Children(func() { ui.Text(unit) })
 				}
-			}, func() { a.statusMark(t.state) })
+			}, func() { a.statusMark(t.state, t.spinner) })
 		}
 	})
 	if on && a.scrollTarget == active {
