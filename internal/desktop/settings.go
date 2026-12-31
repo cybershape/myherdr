@@ -34,7 +34,11 @@ func terminalFamily(primary, fallback string) string {
 }
 
 func terminalFont(f config.Fonts) terminal.Font {
-	return terminal.Font{Family: terminalFamily(f.TerminalFamily, f.TerminalFallback), Size: f.TerminalSize, Weight: f.TerminalWeight}
+	return terminal.Font{
+		Family: terminalFamily(f.TerminalFamily, f.TerminalFallback),
+		Size:   f.TerminalSize, Weight: f.TerminalWeight,
+		Antialiased: f.TerminalAntialiased, Thicken: f.TerminalThicken,
+	}
 }
 
 func (a *app) showSettings() { a.settingsOpen.Set(true) }
@@ -67,7 +71,8 @@ func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource) er
 	}
 	prev := a.fonts.Peek()
 	a.fonts.Set(f)
-	if prev.TerminalFamily != f.TerminalFamily || prev.TerminalFallback != f.TerminalFallback || prev.TerminalSize != f.TerminalSize || prev.TerminalWeight != f.TerminalWeight {
+	if prev.TerminalFamily != f.TerminalFamily || prev.TerminalFallback != f.TerminalFallback || prev.TerminalSize != f.TerminalSize ||
+		prev.TerminalWeight != f.TerminalWeight || prev.TerminalAntialiased != f.TerminalAntialiased || prev.TerminalThicken != f.TerminalThicken {
 		for _, t := range a.panes {
 			t.term.SetFont(terminalFont(f))
 		}
@@ -141,10 +146,20 @@ func (p fontPicker) row(title string, names []string, weight *ui.Signal[string],
 	})
 }
 
-func fontPreview(sample string, family func() string, weight *ui.Signal[string], size *ui.Signal[float64]) {
-	ui.Row().Style(s.Height(38), s.Align(s.Center), s.Background(background), s.Radius(7), s.Padding(0, 14), s.Overflow(s.Clip)).Children(func() {
-		ui.Text(sample).Style(s.Font(family), s.FontSize(size), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(weight)) }), s.TextColor(foreground), single)
-	})
+const (
+	smoothingDefault = iota
+	smoothingAntialiased
+	smoothingThicken
+)
+
+func terminalSmoothing(f config.Fonts) int {
+	if f.TerminalThicken {
+		return smoothingThicken
+	}
+	if f.TerminalAntialiased {
+		return smoothingAntialiased
+	}
+	return smoothingDefault
 }
 
 func (a *app) settingsDialog(dialog ui.Element) {
@@ -157,6 +172,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 	fallback := newFontPicker(current.TerminalFallback, "System fallback")
 	uiWeight := ui.NewSignal(weightName(current.UIWeight))
 	terminalWeight := ui.NewSignal(weightName(current.TerminalWeight))
+	smoothing := ui.NewSignal(terminalSmoothing(current))
 	uiSize := ui.NewSignal(float64(current.UISize))
 	terminalSize := ui.NewSignal(float64(current.TerminalSize))
 	var all, mono []string
@@ -195,12 +211,33 @@ func (a *app) settingsDialog(dialog ui.Element) {
 		})
 	})
 	interfaceFont.row("UI font", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
-	fontPreview("MyHerdr Aa 0123", interfaceFont.family, uiWeight, uiSize)
+	preview := s.Of(s.Height(38), s.Background(background), s.Radius(7), s.Overflow(s.Clip))
+	ui.Row().Style(preview, s.Align(s.Center), s.Padding(0, 14)).Children(func() {
+		ui.Text("MyHerdr Aa 0123").Style(s.Font(interfaceFont.family), s.FontSize(uiSize), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(uiWeight)) }), s.TextColor(foreground), single)
+	})
 	consoleFont.row("Terminal font", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
 	fallback.row("Fallback font", all, nil, nil, 0, 0)
-	fontPreview("$ 0O 1Il \ue0a0 main \ue0b0", func() string {
-		return terminalFamily(consoleFont.family(), fallback.family())
-	}, terminalWeight, terminalSize)
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Text("Smoothing").Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
+		modes := ui.Segmented(smoothing, "Default", "Antialiased", "Thicken")
+		modes.Label("Terminal font smoothing")
+		modes.Choice(smoothingDefault).Tooltip("Use the system font smoothing settings.")
+		modes.Choice(smoothingAntialiased).Tooltip("Disable macOS font smoothing for thinner terminal text.")
+		modes.Choice(smoothingThicken).Tooltip("Use maximum macOS font smoothing for thicker terminal text.")
+		ui.Dynamic(func() {
+			mode := smoothing.Get()
+			font := ui.Font{
+				Family: terminalFamily(consoleFont.family(), fallback.family()),
+				Size:   float32(terminalSize.Get()), Weight: fontWeight(terminalWeight),
+				Antialiased: mode == smoothingAntialiased, Thicken: mode == smoothingThicken,
+			}
+			glyphs := ui.Shape("$ 0O 1Il \ue0a0 main \ue0b0", font)
+			metrics := font.Metrics()
+			ui.Box().Label("Terminal font preview").Style(preview, expand).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Glyphs(glyphs, r.X+14, r.Y+(r.H+metrics.Ascent-metrics.Descent)/2, foreground)
+			})
+		})
+	})
 	ui.Dynamic(func() {
 		if msg := problem.Get(); msg != "" {
 			ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
@@ -217,6 +254,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 			fallback.choice.Set(fallback.defaultName)
 			uiWeight.Set(weightName(defaults.UIWeight))
 			terminalWeight.Set(weightName(defaults.TerminalWeight))
+			smoothing.Set(terminalSmoothing(defaults))
 			uiSize.Set(float64(defaults.UISize))
 			terminalSize.Set(float64(defaults.TerminalSize))
 		})
@@ -232,6 +270,8 @@ func (a *app) settingsDialog(dialog ui.Element) {
 				UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: uiValue,
 				TerminalFamily: consoleFont.family(), TerminalSize: float32(terminalSize.Peek()),
 				TerminalFallback: fallback.family(), TerminalWeight: terminalValue,
+				TerminalAntialiased: smoothing.Peek() == smoothingAntialiased,
+				TerminalThicken:     smoothing.Peek() == smoothingThicken,
 			}, hc.Peek(), themeSources[appearance.Peek()])
 			if err != nil {
 				problem.Set(err.Error())

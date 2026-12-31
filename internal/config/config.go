@@ -17,13 +17,15 @@ const (
 )
 
 type Fonts struct {
-	UIFamily         string  `json:"ui_font_family"`
-	UISize           float32 `json:"ui_font_size"`
-	UIWeight         int     `json:"ui_font_weight"`
-	TerminalFamily   string  `json:"font_family"`
-	TerminalFallback string  `json:"font_fallback"`
-	TerminalSize     float32 `json:"font_size"`
-	TerminalWeight   int     `json:"font_weight"`
+	UIFamily            string  `json:"ui_font_family"`
+	UISize              float32 `json:"ui_font_size"`
+	UIWeight            int     `json:"ui_font_weight"`
+	TerminalFamily      string  `json:"font_family"`
+	TerminalFallback    string  `json:"font_fallback"`
+	TerminalSize        float32 `json:"font_size"`
+	TerminalWeight      int     `json:"font_weight"`
+	TerminalAntialiased bool    `json:"font_antialiased"`
+	TerminalThicken     bool    `json:"font_thicken"`
 }
 
 func DefaultFonts() Fonts {

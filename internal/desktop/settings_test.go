@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,51 @@ func TestFontSettings(t *testing.T) {
 	click("Cancel")
 }
 
+func TestTerminalSmoothing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	defer a.shutdown()
+	v := ui.NewTester(a.view, 650, 400)
+	defer v.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := v.Click(label); err != nil {
+			t.Fatal(err, v.Texts())
+		}
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Thicken")
+	click("Cancel")
+	if a.fonts.Peek() != cfg.Fonts {
+		t.Fatal("cancel applied smoothing")
+	}
+	for _, tc := range []struct {
+		choice               string
+		antialiased, thicken bool
+	}{
+		{"Antialiased", true, false},
+		{"Thicken", false, true},
+		{"Default", false, false},
+		{"Thicken", false, true},
+		{"Restore Defaults", false, false},
+	} {
+		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click(tc.choice)
+		click("Save")
+		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Save")
+		got, err := config.Load()
+		font := terminalFont(got.Fonts)
+		if err != nil || got.Fonts != a.fonts.Peek() || font.Antialiased != tc.antialiased || font.Thicken != tc.thicken {
+			t.Fatal(tc.choice, got, err)
+		}
+	}
+}
+
 func TestCustomFontWeights(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := config.Load()
@@ -291,7 +337,7 @@ func TestHCSettings(t *testing.T) {
 	}
 }
 
-func TestFontWeightsRedrawIndependently(t *testing.T) {
+func TestFontsRedrawIndependently(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := config.Load()
 	if err != nil {
@@ -333,6 +379,24 @@ func TestFontWeightsRedrawIndependently(t *testing.T) {
 	console.Frame()
 	if !bytes.Equal(boldUI.Pix, view.Image().Pix) || bytes.Equal(beforeTerm.Pix, console.Image().Pix) {
 		t.Fatal("terminal weight should only change terminal glyphs")
+	}
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	cfg.TerminalAntialiased = true
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+		t.Fatal(err)
+	}
+	console.Frame()
+	thin := console.Image()
+	cfg.TerminalAntialiased, cfg.TerminalThicken = false, true
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+		t.Fatal(err)
+	}
+	console.Frame()
+	view.Frame()
+	if bytes.Equal(thin.Pix, console.Image().Pix) || !bytes.Equal(boldUI.Pix, view.Image().Pix) {
+		t.Fatal("smoothing should only change terminal glyphs")
 	}
 }
 
