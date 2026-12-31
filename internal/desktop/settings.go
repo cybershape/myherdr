@@ -234,7 +234,7 @@ func (a *app) generalSettings(hc, problem *ui.Signal[string], notifications *ui.
 }
 
 func (a *app) settingsDialog(dialog ui.Element) {
-	zoomShortcuts()
+	a.zoomShortcuts()
 	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
 	hc := ui.NewSignal(a.client.HC)
 	notifications := ui.NewSignal(a.terminalNotifications)

@@ -27,27 +27,17 @@ func (a *app) currentHost() string {
 	return ""
 }
 
-func resetZoom() {
-	ui.Current().SetZoom(1)
-}
-
-func zoomWindow(steps int) {
-	c := ui.Current()
-	percent := int(c.Zoom()*100+0.5) + 10*steps
-	c.SetZoom(float32(min(200, max(70, percent))) / 100)
-}
-
-func zoomShortcuts() {
-	zoomIn := func() { zoomWindow(1) }
+func (a *app) zoomShortcuts() {
+	zoomIn := func() { a.updateZoom(1, false) }
 	ui.Shortcut(ui.Cmd, ui.KeyEqual, zoomIn)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual, zoomIn)
-	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoomWindow(-1) })
-	ui.Shortcut(ui.Cmd, ui.Key0, resetZoom)
+	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { a.updateZoom(-1, false) })
+	ui.Shortcut(ui.Cmd, ui.Key0, func() { a.updateZoom(0, true) })
 }
 
 func (a *app) view() {
 	a.post = ui.Current().Post
-	zoomShortcuts()
+	a.zoomShortcuts()
 	a.sidebarShortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })

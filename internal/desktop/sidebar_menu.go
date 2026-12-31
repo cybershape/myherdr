@@ -22,7 +22,7 @@ func (a *app) spaceMenu(m *ui.Menu, w *sideSpace, away bool) {
 	add("Close")
 }
 func (a *app) spaceDialog(dialog ui.Element) {
-	zoomShortcuts()
+	a.zoomShortcuts()
 	w, action := a.dialogSpace, a.dialogAction
 	if w == nil {
 		return

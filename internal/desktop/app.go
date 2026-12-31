@@ -39,6 +39,7 @@ type app struct {
 	terminalRevision     uint64
 	attention            map[string]attention
 	seenWrites           map[string]chan struct{}
+	zoom                 windowZoom
 	windowActive         bool
 	windowRadius         *ui.Signal[float32]
 	listErr, actionErr   string

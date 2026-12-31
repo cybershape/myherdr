@@ -35,6 +35,7 @@ func Run(cfg config.Config) error {
 				}
 			})
 			a.view()
+			a.trackZoom(mygo.CurrentWindow())
 			a.refresh()
 			go a.refreshPeriodically(cfg.RefreshSeconds)
 		})}

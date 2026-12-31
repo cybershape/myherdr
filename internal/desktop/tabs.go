@@ -131,11 +131,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		ClipboardRead:    terminal.ClipboardDeny,
 		Font:             terminalFont(a.fonts.Peek()),
 		OnZoom: func(z terminal.Zoom) bool {
-			if z.Reset {
-				resetZoom()
-			} else {
-				zoomWindow(z.Steps)
-			}
+			a.updateZoom(z.Steps, z.Reset)
 			return true
 		},
 		OnTitle: func(title string) {
