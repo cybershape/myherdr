@@ -48,6 +48,7 @@ type sidebarRuntime struct {
 	dialogAction                                string
 	spaceOrder                                  []*sideSpace
 	agentOrder                                  []core.Session
+	rowOrder                                    []*sideTab
 	lastTab                                     map[spaceKey]string
 	lastSpace                                   spaceKey
 	repos                                       map[location]core.Repository

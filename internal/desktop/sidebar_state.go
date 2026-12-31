@@ -270,8 +270,16 @@ func (a *app) stopGuard() {
 	}
 }
 
-func (a *app) cycleAgent(delta int) {
-	n := len(a.agentOrder)
+func (a *app) openRow(row *sideTab) {
+	if p := a.find(row.lead.Address); p != nil && len(row.panes) > 1 {
+		a.open(p.owner.current.Session)
+		return
+	}
+	a.open(row.lead)
+}
+
+func (a *app) cycleRow(delta int) {
+	n := len(a.rowOrder)
 	if n == 0 {
 		return
 	}
@@ -279,22 +287,31 @@ func (a *app) cycleAgent(delta int) {
 	if delta < 0 {
 		idx = 0
 	}
-	if t := a.active.Peek(); t != nil {
-		for i, p := range a.agentOrder {
-			if p.Address == t.Address {
+	if active := a.active.Peek(); active != nil {
+		for i, row := range a.rowOrder {
+			if row.contains(active.Address) {
 				idx = i
 				break
 			}
 		}
 	}
-	a.open(a.agentOrder[(idx+n+delta)%n])
+	for range n {
+		idx = (idx + n + delta) % n
+		row := a.rowOrder[idx]
+		if !a.unavailable[row.lead.Host()] {
+			a.openRow(row)
+			return
+		}
+	}
 }
 
 func (a *app) sidebarShortcuts() {
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newSpace(a.currentHost(), "") })
-	ui.Shortcut(ui.Cmd, ui.KeyBracketRight, func() { a.cycleAgent(1) })
-	ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, func() { a.cycleAgent(-1) })
+	for _, mods := range []ui.Modifiers{ui.Cmd, ui.Cmd | ui.Shift} {
+		ui.Shortcut(mods, ui.KeyBracketRight, func() { a.cycleRow(1) })
+		ui.Shortcut(mods, ui.KeyBracketLeft, func() { a.cycleRow(-1) })
+	}
 	ui.Shortcut(ui.Alt, ui.Key0, func() {
 		if a.numberTimer != nil {
 			a.numberTimer.Stop()

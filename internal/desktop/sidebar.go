@@ -75,6 +75,7 @@ func (a sidebarLayout) sidebarList() {
 	a.revision.Get()
 	a.spaceOrder = nil
 	a.agentOrder = nil
+	a.rowOrder = nil
 	active := ""
 	if t := a.active.Get(); t != nil {
 		active = t.Address
@@ -115,12 +116,12 @@ func (a sidebarLayout) sidebarList() {
 	}
 	a.assignColors()
 	headers := len(normal)+len(away)+len(idle) > 1
-	a.numberAgents(normal, headers)
+	a.indexRows(normal, headers)
 	if !a.side.Folded["away"] {
-		a.numberAgents(away, true)
+		a.indexRows(away, true)
 	}
 	if !a.side.Folded["idle"] {
-		a.numberAgents(idle, true)
+		a.indexRows(idle, true)
 	}
 	if a.sidebarHidden.Get() {
 		return
@@ -132,13 +133,21 @@ func (a sidebarLayout) sidebarList() {
 	a.section("idle", "Idle machines", "clock", idle, active)
 }
 
-func (a *app) numberAgents(machines []sideMachine, headers bool) {
+func (a *app) indexRows(machines []sideMachine, headers bool) {
+	var addRow func(*sideTab)
+	addRow = func(row *sideTab) {
+		a.rowOrder = append(a.rowOrder, row)
+		for _, child := range a.visibleChildren(row) {
+			addRow(child)
+		}
+	}
 	var visit func(*sideSpace)
 	visit = func(w *sideSpace) {
 		if a.side.Folded["space/"+w.key.String()] {
 			return
 		}
 		for _, t := range w.rows {
+			addRow(t)
 			if t.agents == 1 {
 				a.agentOrder = append(a.agentOrder, t.lead)
 				t.index = len(a.agentOrder)

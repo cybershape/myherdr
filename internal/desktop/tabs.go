@@ -322,12 +322,3 @@ func (a *app) closeTab(t *terminalPane) {
 	}
 	a.changed()
 }
-
-func (a *app) cycle(delta int) {
-	n := len(a.tabs)
-	if n == 0 {
-		return
-	}
-	i := slices.Index(a.tabs, a.active.Peek().owner)
-	a.activate(a.tabs[(i+delta+n)%n].current)
-}

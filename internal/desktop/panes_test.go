@@ -294,7 +294,7 @@ func TestSplitPanes(t *testing.T) {
 	if len(a.tabs) != 2 || a.active.Peek().Address != "dev/t1" {
 		t.Fatal("remote address collided")
 	}
-	a.cycle(-1)
+	v.KeyPress(ui.Cmd|ui.Shift, ui.KeyBracketLeft)
 	v.Frame()
 	if a.active.Peek() != first {
 		t.Fatal("lost pane selection")

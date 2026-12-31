@@ -253,6 +253,13 @@ func blockedChildren(rows []*sideTab) (out []*sideTab) {
 	}
 	return
 }
+func (a *app) visibleChildren(t *sideTab) []*sideTab {
+	if a.side.Folded["agent/"+t.lead.Address] {
+		return blockedChildren(t.children)
+	}
+	return t.children
+}
+
 func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	p := t.lead
 	on := t.contains(active)
@@ -263,13 +270,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	if !on && (child || t.agents != 1 || t.state == "idle") {
 		color = s.Hex("#d0d0d0")
 	}
-	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() {
-		if opened := a.find(p.Address); opened != nil && len(t.panes) > 1 {
-			a.open(opened.owner.current.Session)
-			return
-		}
-		a.open(p)
-	})
+	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() { a.openRow(t) })
 	if len(t.panes) > 1 {
 		row.ContextMenu(func(m *ui.Menu) {
 			for _, pane := range t.panes {
@@ -336,10 +337,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		a.scrollTarget = ""
 	}
-	kids := t.children
-	if folded {
-		kids = blockedChildren(kids)
-	}
+	kids := a.visibleChildren(t)
 	for i, k := range kids {
 		a.tabRow(k, active, under(lines)+turn(i == len(kids)-1), true)
 	}

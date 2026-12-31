@@ -10,7 +10,6 @@ import (
 	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/plugins/terminal"
-	s "github.com/egoist/mygo/style"
 )
 
 func plainText(text string) string {
@@ -50,18 +49,6 @@ func (a *app) program(item core.Session) core.ProgramStatus {
 		}
 	}
 	return st
-}
-
-func stateColor(state string, fallback s.Color) s.Color {
-	switch state {
-	case "blocked", "error":
-		return warning
-	case "done":
-		return accent
-	case "working":
-		return s.Hex("#83baff")
-	}
-	return fallback
 }
 
 func statusText(st core.ProgramStatus) string {
@@ -108,29 +95,18 @@ func (a *app) details(item core.Session) string {
 		}
 	}
 	add("", a.program(item))
+	if p := a.find(item.Address); p != nil {
+		switch {
+		case p.progress != "" && item.Status.Progress == nil:
+			lines = append(lines, p.progress)
+		case item.Status.State == "" && p.shell.Phase == terminal.ShellRunning:
+			lines = append(lines, "命令执行中")
+		case item.Status.State == "" && p.shell.HasExitCode:
+			lines = append(lines, fmt.Sprintf("退出码 %d", p.shell.ExitCode))
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(item.Records)) {
 		add(id, item.Records[id])
 	}
 	return strings.Join(lines, "\n")
-}
-
-func (a *app) activity(t *terminalPane) string {
-	st := a.program(t.Session)
-	if st.State != "" {
-		progress := ""
-		if st.Progress == nil {
-			progress = t.progress
-		}
-		return plainText(strings.Join([]string{st.App, statusText(st), progress, st.Msg}, " "))
-	}
-	if t.progress != "" {
-		return t.progress
-	}
-	if t.shell.Phase == terminal.ShellRunning {
-		return "命令执行中"
-	}
-	if t.shell.HasExitCode {
-		return fmt.Sprintf("退出码 %d", t.shell.ExitCode)
-	}
-	return ""
 }
