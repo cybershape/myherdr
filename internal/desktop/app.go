@@ -14,16 +14,17 @@ import (
 )
 
 type app struct {
-	theme          *ui.Signal[mygo.ThemeSource]
-	fonts          *ui.Signal[config.Fonts]
-	settingsOpen   *ui.Signal[bool]
-	clipboardWrite bool
-	history        int
-	client         core.Client
-	ctx            context.Context
-	cancel         context.CancelFunc
-	post           func(func())
-	inventory      core.Inventory
+	theme                 *ui.Signal[mygo.ThemeSource]
+	fonts                 *ui.Signal[config.Fonts]
+	settingsOpen          *ui.Signal[bool]
+	clipboardWrite        bool
+	terminalNotifications bool
+	history               int
+	client                core.Client
+	ctx                   context.Context
+	cancel                context.CancelFunc
+	post                  func(func())
+	inventory             core.Inventory
 	sidebarRuntime
 	tabs                 []*tab
 	active               *ui.Signal[*terminalPane]
@@ -73,18 +74,19 @@ func newApp(cfg config.Config) *app {
 		theme = mygo.ThemeSystem
 	}
 	return &app{
-		theme:          ui.NewSignal(theme),
-		fonts:          ui.NewSignal(cfg.Fonts),
-		settingsOpen:   ui.NewSignal(false),
-		clipboardWrite: cfg.ClipboardWrite,
-		history:        cfg.History,
-		client:         core.Client{HC: cfg.HC, SSH: cfg.SSH},
-		ctx:            ctx,
-		cancel:         cancel,
-		attention:      make(map[string]attention),
-		seenWrites:     make(map[string]chan struct{}),
-		windowActive:   true,
-		windowRadius:   ui.NewSignal(float32(0)),
+		theme:                 ui.NewSignal(theme),
+		fonts:                 ui.NewSignal(cfg.Fonts),
+		settingsOpen:          ui.NewSignal(false),
+		clipboardWrite:        cfg.ClipboardWrite,
+		terminalNotifications: cfg.TerminalNotifications,
+		history:               cfg.History,
+		client:                core.Client{HC: cfg.HC, SSH: cfg.SSH},
+		ctx:                   ctx,
+		cancel:                cancel,
+		attention:             make(map[string]attention),
+		seenWrites:            make(map[string]chan struct{}),
+		windowActive:          true,
+		windowRadius:          ui.NewSignal(float32(0)),
 		sidebarRuntime: sidebarRuntime{
 			side:            newSidebarState(),
 			sidebarHidden:   ui.NewSignal(false),

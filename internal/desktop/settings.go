@@ -45,7 +45,7 @@ func (a *app) showSettings() { a.settingsOpen.Set(true) }
 
 var themeSources = []mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}
 
-func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource) error {
+func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource, terminalNotifications bool) error {
 	hc = strings.TrimSpace(hc)
 	if hc == "hc" {
 		hc = ""
@@ -55,9 +55,16 @@ func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource) er
 			return err
 		}
 	}
-	if err := config.SaveSettings(f, hc, string(theme)); err != nil {
+	if err := config.SaveSettings(f, hc, string(theme), terminalNotifications); err != nil {
 		return err
 	}
+	if a.terminalNotifications && !terminalNotifications {
+		for _, t := range a.panes {
+			t.notice = ""
+		}
+		a.changed()
+	}
+	a.terminalNotifications = terminalNotifications
 	a.theme.Set(theme)
 	if a.client.HC != hc {
 		a.client.HC = hc
@@ -166,6 +173,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 	zoomShortcuts()
 	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
 	hc := ui.NewSignal(a.client.HC)
+	notifications := ui.NewSignal(a.terminalNotifications)
 	current := a.fonts.Peek()
 	interfaceFont := newFontPicker(current.UIFamily, "System default")
 	consoleFont := newFontPicker(current.TerminalFamily, "Default monospace")
@@ -238,6 +246,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 			})
 		})
 	})
+	ui.Checkbox(notifications, "Show terminal notifications")
 	ui.Dynamic(func() {
 		if msg := problem.Get(); msg != "" {
 			ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
@@ -248,6 +257,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 			hc.Set("")
 			problem.Set("")
 			appearance.Set(0)
+			notifications.Set(false)
 			defaults := config.DefaultFonts()
 			interfaceFont.choice.Set(interfaceFont.defaultName)
 			consoleFont.choice.Set(consoleFont.defaultName)
@@ -272,7 +282,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 				TerminalFallback: fallback.family(), TerminalWeight: terminalValue,
 				TerminalAntialiased: smoothing.Peek() == smoothingAntialiased,
 				TerminalThicken:     smoothing.Peek() == smoothingThicken,
-			}, hc.Peek(), themeSources[appearance.Peek()])
+			}, hc.Peek(), themeSources[appearance.Peek()], notifications.Peek())
 			if err != nil {
 				problem.Set(err.Error())
 				return

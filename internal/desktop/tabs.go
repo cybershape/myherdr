@@ -147,7 +147,11 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		OnNotify: func(title, body string) {
 			message := plainText(title + " " + body)
 			if message != "" {
-				update(func() { t.notice = message })
+				update(func() {
+					if a.terminalNotifications {
+						t.notice = message
+					}
+				})
 			}
 		},
 		OnShellStatus: func(status terminal.ShellStatus) {

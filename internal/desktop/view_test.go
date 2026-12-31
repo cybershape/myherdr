@@ -236,6 +236,17 @@ func TestWorkspace(t *testing.T) {
 	wait(func() bool {
 		return v.HasText("项目标题") && strings.Contains(a.details(first.Session), "/tmp/my repo") && first.progress == "42%"
 	})
+	first.term.Send([]byte("\x1b]9;Hidden notification\a\x1b]2;Ready\a"))
+	wait(func() bool { return first.Title == "Ready" })
+	if first.notice != "" || v.HasText("Dismiss") {
+		t.Fatal("terminal notification shown by default")
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Show terminal notifications")
+	click("Save")
+	if saved, err := config.Load(); err != nil || !saved.TerminalNotifications || v.HasText("Hidden notification") {
+		t.Fatal(saved, err, v.Texts())
+	}
 	first.term.Send([]byte("\x1b]9;4;0;\a\x1b]2;测试标题\x1b\\\x1b]9;构建完成\a"))
 	wait(func() bool { return v.HasText("测试标题") && v.HasText("构建完成") && first.progress == "" })
 	click("Dismiss")
@@ -243,7 +254,18 @@ func TestWorkspace(t *testing.T) {
 	wait(func() bool { return strings.Contains(a.details(first.Session), "Command running") })
 	first.term.Send([]byte("\x1b]133;D;7\a\x1b]777;notify;测试;执行失败\x1b\\"))
 	wait(func() bool { return v.HasText("测试 执行失败") })
-	click("Dismiss")
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Show terminal notifications")
+	click("Cancel")
+	if !v.HasText("测试 执行失败") {
+		t.Fatal("cancel cleared the notification")
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Show terminal notifications")
+	click("Save")
+	if saved, err := config.Load(); err != nil || saved.TerminalNotifications || first.notice != "" || v.HasText("Dismiss") {
+		t.Fatal(saved, err, v.Texts())
+	}
 	wait(func() bool { return strings.Contains(a.details(first.Session), "Exit code 7") })
 	a.clipboardWrite = true
 	click("dev/t1")

@@ -50,9 +50,10 @@ type Config struct {
 	HC    string `json:"hc"`
 	SSH   string `json:"ssh"`
 	Fonts
-	ClipboardWrite bool `json:"clipboard_write"`
-	History        int  `json:"history"`
-	RefreshSeconds int  `json:"refresh_seconds"`
+	ClipboardWrite        bool `json:"clipboard_write"`
+	TerminalNotifications bool `json:"terminal_notifications"`
+	History               int  `json:"history"`
+	RefreshSeconds        int  `json:"refresh_seconds"`
 }
 
 func configPath() (string, error) {
@@ -109,7 +110,7 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-func SaveSettings(fonts Fonts, hc, theme string) error {
+func SaveSettings(fonts Fonts, hc, theme string, terminalNotifications bool) error {
 	if !validTheme(theme) {
 		return errors.New("invalid appearance setting")
 	}
@@ -133,9 +134,10 @@ func SaveSettings(fonts Fonts, hc, theme string) error {
 	}
 	patch, err := json.Marshal(struct {
 		Fonts
-		HC    string `json:"hc"`
-		Theme string `json:"theme"`
-	}{fonts, hc, theme})
+		HC                    string `json:"hc"`
+		Theme                 string `json:"theme"`
+		TerminalNotifications bool   `json:"terminal_notifications"`
+	}{fonts, hc, theme, terminalNotifications})
 	if err != nil {
 		return err
 	}

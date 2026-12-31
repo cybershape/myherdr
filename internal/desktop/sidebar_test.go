@@ -51,7 +51,7 @@ func TestSidebarUIFont(t *testing.T) {
 	custom := cfg.Fonts
 	custom.UIFamily, custom.UISize = "monospace", config.MaxUISize
 	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
-		if err := a.saveSettings(fonts, cfg.HC, "system"); err != nil {
+		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 			t.Fatal(err)
 		}
 		v.Frame()
@@ -95,7 +95,7 @@ func TestSessionTooltip(t *testing.T) {
 	custom.UIFamily, custom.UISize, custom.UIWeight = "monospace", 17, 700
 	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
 		v.MoveTo(ui.Point{X: 800, Y: 600})
-		if err := a.saveSettings(fonts, cfg.HC, "system"); err != nil {
+		if err := a.saveSettings(fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 			t.Fatal(err)
 		}
 		v.Frame()

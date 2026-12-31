@@ -362,7 +362,7 @@ func TestFontsRedrawIndependently(t *testing.T) {
 	console.Frame()
 	beforeUI, beforeTerm := view.Image(), console.Image()
 	cfg.UIWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -372,7 +372,7 @@ func TestFontsRedrawIndependently(t *testing.T) {
 		t.Fatal("UI weight should only change UI glyphs")
 	}
 	cfg.TerminalWeight = 700
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	view.Frame()
@@ -384,13 +384,13 @@ func TestFontsRedrawIndependently(t *testing.T) {
 		return
 	}
 	cfg.TerminalAntialiased = true
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	console.Frame()
 	thin := console.Image()
 	cfg.TerminalAntialiased, cfg.TerminalThicken = false, true
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	console.Frame()
@@ -436,7 +436,7 @@ func TestTerminalFallback(t *testing.T) {
 	before := v.Image()
 	cols, rows := term.Size()
 	cfg.TerminalFallback = "Songti SC"
-	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system"); err != nil {
+	if err := a.saveSettings(cfg.Fonts, cfg.HC, "system", cfg.TerminalNotifications); err != nil {
 		t.Fatal(err)
 	}
 	v.Frame()
