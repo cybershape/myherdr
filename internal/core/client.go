@@ -42,6 +42,49 @@ func (c Client) List(ctx context.Context) (Inventory, error) {
 	return list, nil
 }
 
+func (c Client) AddMachine(ctx context.Context, target, name string) (Machine, error) {
+	params := map[string]string{"target": target}
+	if name != "" {
+		params["name"] = name
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	var machine Machine
+	if _, err := c.connect(ctx, "machine.add", params, &machine); err != nil {
+		if ctx.Err() != nil {
+			return Machine{}, fmt.Errorf("machine.add: %w", ctx.Err())
+		}
+		return Machine{}, err
+	}
+	if machine.Name == "" {
+		return Machine{}, errors.New("Core did not return a machine name")
+	}
+	return machine, nil
+}
+
+func (c Client) RenameMachine(ctx context.Context, name, newName string) (Machine, error) {
+	var machine Machine
+	params := map[string]string{"machine": name, "new_name": newName}
+	if err := c.call(ctx, "machine.rename", params, &machine); err != nil {
+		return Machine{}, err
+	}
+	if machine.Name == "" {
+		return Machine{}, errors.New("Core did not return a machine name")
+	}
+	return machine, nil
+}
+
+func (c Client) RemoveMachine(ctx context.Context, name string) error {
+	var result struct{ Removed string }
+	if err := c.call(ctx, "machine.rm", map[string]string{"machine": name}, &result); err != nil {
+		return err
+	}
+	if result.Removed == "" {
+		return errors.New("Core did not return a removed machine")
+	}
+	return nil
+}
+
 func (c Client) MarkSeen(ctx context.Context, address string, turn uint64) error {
 	return c.call(ctx, "terminal.label", map[string]any{
 		"terminal": address,

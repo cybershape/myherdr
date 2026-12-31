@@ -32,6 +32,7 @@ type sidebarState struct {
 	Names            map[string]string
 	Order            map[string][]string
 	Machines         []string
+	MachineIcons     map[string]string `json:",omitempty"`
 	Colors           map[string]int
 	Times            map[string]agentTime
 	GuardOff, Hidden bool

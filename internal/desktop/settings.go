@@ -130,14 +130,20 @@ func (p fontPicker) family() string {
 	return ""
 }
 
+func appearanceRow(title string, controls func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(title).Style(s.Width(118), s.FontWeight(s.Semibold), s.NoShrink(true), single)
+		controls()
+	})
+}
+
 func (p fontPicker) row(title string, names []string, weight *ui.Signal[string], size *ui.Signal[float64], low, high float64) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.Text(title).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
-		ui.Combobox(p.choice, append([]string{p.defaultName}, names...)).Label(title).Style(expand)
+	appearanceRow(title, func() {
+		ui.Combobox(p.choice, append([]string{p.defaultName}, names...)).Label(title).Tooltip(p.choice).Style(expand)
 		if weight != nil {
 			label := title + " weight"
 			input := ui.Autocomplete(weight, weightNames, ui.AutocompleteOptions{OpenOnClick: true})
-			input.Label(label).Tooltip(label+" (100–900)").Style(s.Width(132), s.NoShrink(true))
+			input.Label(label).Tooltip(label+" (100–900)").Style(s.Width(116), s.NoShrink(true))
 			input.OnPress(func(down bool) {
 				if !down {
 					input.SetTextSelection(0, len([]rune(weight.Peek())))
@@ -146,7 +152,7 @@ func (p fontPicker) row(title string, names []string, weight *ui.Signal[string],
 		}
 		if size != nil {
 			n := ui.NumberInput(size, low, high, 1, ui.NumberInputOptions{KeepPrecision: true}).Label(title + " size")
-			n.Input().Style(s.Width(56))
+			n.Input().Style(s.Width(46))
 			n.Decrease().Label("Decrease " + title + " size")
 			n.Increase().Label("Increase " + title + " size")
 		}
@@ -169,40 +175,44 @@ func terminalSmoothing(f config.Fonts) int {
 	return smoothingDefault
 }
 
-func (a *app) settingsDialog(dialog ui.Element) {
-	zoomShortcuts()
-	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
-	hc := ui.NewSignal(a.client.HC)
-	notifications := ui.NewSignal(a.terminalNotifications)
-	current := a.fonts.Peek()
-	interfaceFont := newFontPicker(current.UIFamily, "System default")
-	consoleFont := newFontPicker(current.TerminalFamily, "Default monospace")
-	fallback := newFontPicker(current.TerminalFallback, "System fallback")
-	uiWeight := ui.NewSignal(weightName(current.UIWeight))
-	terminalWeight := ui.NewSignal(weightName(current.TerminalWeight))
-	smoothing := ui.NewSignal(terminalSmoothing(current))
-	uiSize := ui.NewSignal(float64(current.UISize))
-	terminalSize := ui.NewSignal(float64(current.TerminalSize))
-	var all, mono []string
-	for _, family := range ui.FontFamilies() {
-		all = append(all, family.Name)
-		if family.Monospaced {
-			mono = append(mono, family.Name)
+const (
+	generalPage = iota
+	appearancePage
+	machinesPage
+)
+
+func settingsNavigation(page *ui.Signal[int], busy *ui.Signal[bool]) {
+	ui.Column().Style(s.Width(122), s.NoShrink(true), s.Background(background), s.Padding(16, 8), s.Gap(5)).Children(func() {
+		ui.Text("Settings").Style(s.FontSize(18), s.FontWeight(s.Semibold), s.Padding(0, 8, 10))
+		for i, title := range []string{"General", "Appearance", "Machines"} {
+			ui.Row().Label(title).Role(ui.RoleButton).Disabled(busy).OnClick(func() { page.Set(i) }).Style(
+				s.Height(34), s.Align(s.Center), s.Padding(0, 10), s.Radius(7), clickable,
+				s.Background(func() s.Color {
+					if page.Get() == i {
+						return selected
+					}
+					return background
+				}),
+			).Children(func() {
+				ui.Text(title).Style(s.FontWeight(s.Medium), s.TextColor(func() s.Color {
+					if page.Get() == i {
+						return accent
+					}
+					return foreground
+				}))
+			})
 		}
-	}
-	problem := ui.NewSignal("")
-	dialog.Label("Settings").Style(s.Width(588), s.Padding(16), s.Gap(7), s.Background(panel), s.TextColor(foreground), a.uiFont(), s.FontSize(13))
-	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		ui.Text("Settings").Style(expand, s.FontSize(18), s.FontWeight(s.Semibold))
-		ui.Text("Appearance").Style(s.TextColor(muted), s.MarginRight(10))
-		ui.Segmented(appearance, "System", "Light", "Dark").Label("Appearance")
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		hint := "Leave blank to search ~/.local/bin first, then PATH."
-		if a.client.SSH != "" {
-			hint = "SSH uses hc on the remote machine. This path applies only to local connections."
-		}
-		ui.Text("Local hc").Tooltip(hint).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
+}
+
+func (a *app) generalSettings(hc, problem *ui.Signal[string], notifications *ui.Signal[bool]) {
+	ui.Text("General").Style(s.FontSize(16), s.FontWeight(s.Semibold))
+	hint := "Leave blank to search ~/.local/bin first, then PATH."
+	if a.client.SSH != "" {
+		hint = "SSH uses hc on the remote machine. This path applies only to local connections."
+	}
+	ui.Text("Local hc").Style(s.FontWeight(s.Semibold), s.PaddingTop(12))
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		detect := func() string {
 			path, err := core.ResolveHC("")
 			if err != nil {
@@ -218,76 +228,131 @@ func (a *app) settingsDialog(dialog ui.Element) {
 			placeholder.Set(detect())
 		})
 	})
-	interfaceFont.row("UI font", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
-	preview := s.Of(s.Height(38), s.Background(background), s.Radius(7), s.Overflow(s.Clip))
-	ui.Row().Style(preview, s.Align(s.Center), s.Padding(0, 14)).Children(func() {
-		ui.Text("MyHerdr Aa 0123").Style(s.Font(interfaceFont.family), s.FontSize(uiSize), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(uiWeight)) }), s.TextColor(foreground), single)
-	})
-	consoleFont.row("Terminal font", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
-	fallback.row("Fallback font", all, nil, nil, 0, 0)
-	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.Text("Smoothing").Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
-		modes := ui.Segmented(smoothing, "Default", "Antialiased", "Thicken")
-		modes.Label("Terminal font smoothing")
-		modes.Choice(smoothingDefault).Tooltip("Use the system font smoothing settings.")
-		modes.Choice(smoothingAntialiased).Tooltip("Disable macOS font smoothing for thinner terminal text.")
-		modes.Choice(smoothingThicken).Tooltip("Use maximum macOS font smoothing for thicker terminal text.")
-		ui.Dynamic(func() {
-			mode := smoothing.Get()
-			font := ui.Font{
-				Family: terminalFamily(consoleFont.family(), fallback.family()),
-				Size:   float32(terminalSize.Get()), Weight: fontWeight(terminalWeight),
-				Antialiased: mode == smoothingAntialiased, Thicken: mode == smoothingThicken,
-			}
-			glyphs := ui.Shape("$ 0O 1Il \ue0a0 main \ue0b0", font)
-			metrics := font.Metrics()
-			ui.Box().Label("Terminal font preview").Style(preview, expand).Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Glyphs(glyphs, r.X+14, r.Y+(r.H+metrics.Ascent-metrics.Descent)/2, foreground)
-			})
-		})
-	})
+	ui.Text(hint).Style(s.TextColor(muted))
+	ui.Text("Terminal").Style(s.FontWeight(s.Semibold), s.PaddingTop(12))
 	ui.Checkbox(notifications, "Show terminal notifications")
-	ui.Dynamic(func() {
-		if msg := problem.Get(); msg != "" {
-			ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
+}
+
+func (a *app) settingsDialog(dialog ui.Element) {
+	zoomShortcuts()
+	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
+	hc := ui.NewSignal(a.client.HC)
+	notifications := ui.NewSignal(a.terminalNotifications)
+	current := a.fonts.Peek()
+	interfaceFont := newFontPicker(current.UIFamily, "System")
+	consoleFont := newFontPicker(current.TerminalFamily, "Monospace")
+	fallback := newFontPicker(current.TerminalFallback, "System fallback")
+	uiWeight := ui.NewSignal(weightName(current.UIWeight))
+	terminalWeight := ui.NewSignal(weightName(current.TerminalWeight))
+	smoothing := ui.NewSignal(terminalSmoothing(current))
+	uiSize := ui.NewSignal(float64(current.UISize))
+	terminalSize := ui.NewSignal(float64(current.TerminalSize))
+	var all, mono []string
+	for _, family := range ui.FontFamilies() {
+		all = append(all, family.Name)
+		if family.Monospaced {
+			mono = append(mono, family.Name)
+		}
+	}
+	problem := ui.NewSignal("")
+	dialog.Label("Settings").Style(s.Direction(s.Horizontal), s.Width(760), s.MaxWidth(s.Percent(100)), s.Height(380), s.Padding(0), s.Gap(0), s.Overflow(s.Clip), s.Background(panel), s.TextColor(foreground), a.uiFont(), s.FontSize(13))
+	page := ui.NewSignal(generalPage)
+	busy := ui.NewSignal(false)
+	ui.Watch(a.settingsOpen.Get, func(open, _ bool) {
+		if !open && busy.Peek() {
+			a.settingsOpen.Set(true)
 		}
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Button("Restore Defaults").OnClick(func() {
-			hc.Set("")
-			problem.Set("")
-			appearance.Set(0)
-			notifications.Set(false)
-			defaults := config.DefaultFonts()
-			interfaceFont.choice.Set(interfaceFont.defaultName)
-			consoleFont.choice.Set(consoleFont.defaultName)
-			fallback.choice.Set(fallback.defaultName)
-			uiWeight.Set(weightName(defaults.UIWeight))
-			terminalWeight.Set(weightName(defaults.TerminalWeight))
-			smoothing.Set(terminalSmoothing(defaults))
-			uiSize.Set(float64(defaults.UISize))
-			terminalSize.Set(float64(defaults.TerminalSize))
-		})
-		ui.Box().Style(expand)
-		ui.Button("Cancel").OnClick(func() { a.settingsOpen.Set(false) })
-		ui.PrimaryButton("Save").Style(s.Background(accent), s.TextColor(background)).OnClick(func() {
-			uiValue, terminalValue := fontWeight(uiWeight), fontWeight(terminalWeight)
-			if uiValue == 0 || terminalValue == 0 {
-				problem.Set("Enter a whole number from 100 to 900 for each font weight.")
+	settingsNavigation(page, busy)
+	ui.Column().Style(expand, s.Padding(14, 16), s.Gap(7)).Children(func() {
+		ui.DynamicOn(page.Get, func(index int) {
+			if index == machinesPage {
+				a.machineSettings(busy)
 				return
 			}
-			err := a.saveSettings(config.Fonts{
-				UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: uiValue,
-				TerminalFamily: consoleFont.family(), TerminalSize: float32(terminalSize.Peek()),
-				TerminalFallback: fallback.family(), TerminalWeight: terminalValue,
-				TerminalAntialiased: smoothing.Peek() == smoothingAntialiased,
-				TerminalThicken:     smoothing.Peek() == smoothingThicken,
-			}, hc.Peek(), themeSources[appearance.Peek()], notifications.Peek())
-			if err != nil {
-				problem.Set(err.Error())
-				return
+			if index == generalPage {
+				a.generalSettings(hc, problem, notifications)
+			} else {
+				ui.Text("Appearance").Style(s.FontSize(16), s.FontWeight(s.Semibold))
+				appearanceRow("Theme", func() {
+					ui.Segmented(appearance, "System", "Light", "Dark").Label("Theme")
+				})
+				interfaceFont.row("UI font", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
+				preview := s.Of(s.Height(34), s.Background(background), s.Radius(7), s.Overflow(s.Clip))
+				ui.Row().Style(preview, s.Align(s.Center), s.Padding(0, 14)).Children(func() {
+					ui.Text("MyHerdr Aa 0123").Style(s.Font(interfaceFont.family), s.FontSize(uiSize), s.FontWeight(func() s.Weight { return s.Weight(fontWeight(uiWeight)) }), s.TextColor(foreground), single)
+				})
+				consoleFont.row("Terminal font", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
+				fallback.row("Fallback font", all, nil, nil, 0, 0)
+				appearanceRow("Smoothing", func() {
+					modes := ui.Segmented(smoothing, "Default", "Antialiased", "Thicken")
+					modes.Label("Terminal font smoothing")
+					modes.Choice(smoothingDefault).Tooltip("Use the system font smoothing settings.")
+					modes.Choice(smoothingAntialiased).Tooltip("Disable macOS font smoothing for thinner terminal text.")
+					modes.Choice(smoothingThicken).Tooltip("Use maximum macOS font smoothing for thicker terminal text.")
+				})
+				ui.Dynamic(func() {
+					mode := smoothing.Get()
+					font := ui.Font{
+						Family: terminalFamily(consoleFont.family(), fallback.family()),
+						Size:   float32(terminalSize.Get()), Weight: fontWeight(terminalWeight),
+						Antialiased: mode == smoothingAntialiased, Thicken: mode == smoothingThicken,
+					}
+					glyphs := ui.Shape("$ 0O 1Il \ue0a0 main \ue0b0", font)
+					metrics := font.Metrics()
+					ui.Box().Label("Terminal font preview").Style(preview).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Glyphs(glyphs, r.X+14, r.Y+(r.H+metrics.Ascent-metrics.Descent)/2, foreground)
+					})
+				})
 			}
-			a.settingsOpen.Set(false)
+			ui.Box().Style(expand)
+			ui.Dynamic(func() {
+				if msg := problem.Get(); msg != "" {
+					ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
+				}
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Button("Restore Defaults").OnClick(func() {
+					problem.Set("")
+					if index == generalPage {
+						hc.Set("")
+						notifications.Set(false)
+						return
+					}
+					appearance.Set(0)
+					defaults := config.DefaultFonts()
+					interfaceFont.choice.Set(interfaceFont.defaultName)
+					consoleFont.choice.Set(consoleFont.defaultName)
+					fallback.choice.Set(fallback.defaultName)
+					uiWeight.Set(weightName(defaults.UIWeight))
+					terminalWeight.Set(weightName(defaults.TerminalWeight))
+					smoothing.Set(terminalSmoothing(defaults))
+					uiSize.Set(float64(defaults.UISize))
+					terminalSize.Set(float64(defaults.TerminalSize))
+				})
+				ui.Box().Style(expand)
+				ui.Button("Cancel").OnClick(func() { a.settingsOpen.Set(false) })
+				ui.PrimaryButton("Save").Style(s.Background(accent), s.TextColor(background)).OnClick(func() {
+					uiValue, terminalValue := fontWeight(uiWeight), fontWeight(terminalWeight)
+					if uiValue == 0 || terminalValue == 0 {
+						page.Set(appearancePage)
+						problem.Set("Enter a whole number from 100 to 900 for font weight.")
+						return
+					}
+					err := a.saveSettings(config.Fonts{
+						UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: uiValue,
+						TerminalFamily: consoleFont.family(), TerminalSize: float32(terminalSize.Peek()),
+						TerminalFallback: fallback.family(), TerminalWeight: terminalValue,
+						TerminalAntialiased: smoothing.Peek() == smoothingAntialiased,
+						TerminalThicken:     smoothing.Peek() == smoothingThicken,
+					}, hc.Peek(), themeSources[appearance.Peek()], notifications.Peek())
+					if err != nil {
+						problem.Set(err.Error())
+						return
+					}
+					a.settingsOpen.Set(false)
+				})
+			})
 		})
 	})
 }

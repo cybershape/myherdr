@@ -83,6 +83,8 @@ func fakeCore() {
 			Method string
 			Params struct {
 				Terminal, On, Name, Cwd string
+				Target, Machine         string
+				NewName                 string `json:"new_name"`
 				Argv                    []string
 				Labels                  map[string]string
 				Cols, Rows              int
@@ -92,6 +94,57 @@ func fakeCore() {
 		}
 		if json.Unmarshal(p, &req) != nil {
 			return
+		}
+		if path := os.Getenv("MYHERDR_FAKE_MACHINE"); path != "" {
+			var machine struct{ Name, Target, ID, State string }
+			data, _ := os.ReadFile(path)
+			json.Unmarshal(data, &machine)
+			params := req.Params
+			switch req.Method {
+			case "terminal.list", "events.subscribe":
+				result := map[string]any{}
+				if machine.Name != "" {
+					result["machines"] = []any{machine}
+					result["terminals"] = []any{map[string]string{"address": machine.Name + "/t1", "state": "live"}}
+				}
+				if req.Method == "events.subscribe" {
+					result["channel"] = 11
+				}
+				reply, _ := json.Marshal(map[string]any{"result": result})
+				w.Send(0, protocol.Data, reply)
+				if req.Method == "events.subscribe" {
+					for {
+						if _, _, _, err := w.Receive(); err != nil {
+							return
+						}
+					}
+				}
+				continue
+			case "doc.get":
+				w.Send(0, protocol.Data, []byte(`{"result":{"value":{"spaces":[]}}}`))
+				continue
+			case "machine.add", "machine.rename", "machine.rm":
+				if params.Machine != machine.Name || params.Target == "invalid" {
+					w.Send(0, protocol.Data, []byte(`{"error":{"message":"Cannot connect"}}`))
+					continue
+				}
+				if req.Method == "machine.rm" {
+					os.Remove(path)
+					w.Send(0, protocol.Data, fmt.Appendf(nil, `{"result":{"removed":%q}}`, machine.Name))
+					continue
+				}
+				if req.Method == "machine.add" {
+					machine.Name, machine.Target, machine.ID, machine.State = params.Name, params.Target, "machine-id", "connected"
+				} else {
+					machine.Name = params.NewName
+				}
+				data, _ = json.Marshal(machine)
+				if os.WriteFile(path, data, 0600) != nil {
+					return
+				}
+				w.Send(0, protocol.Data, fmt.Appendf(nil, `{"result":%s}`, data))
+				continue
+			}
 		}
 		switch req.Method {
 		case "terminal.label":

@@ -280,6 +280,7 @@ func TestWorkspace(t *testing.T) {
 	}
 	_, rows := before.term.Size()
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Increase Terminal font size")
 	click("Increase Terminal font size")
 	click("Save")

@@ -19,6 +19,35 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestAppearanceLayout(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.UIFamily = "monospace"
+	a := newApp(cfg)
+	defer a.shutdown()
+	v := ui.NewTester(a.view, 650, 400)
+	defer v.Close()
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	if err := v.Click("Appearance"); err != nil {
+		t.Fatal(err)
+	}
+	theme, ok := v.Find("Theme")
+	if !ok {
+		t.Fatal("missing theme label")
+	}
+	previous := theme
+	for _, label := range []string{"UI font", "Terminal font", "Fallback font", "Smoothing"} {
+		r, found := v.Find(label)
+		if !found || r.X != theme.X || r.H != theme.H || r.Y < previous.Y+previous.H {
+			t.Fatalf("expected aligned single-line label for %s, got %v (theme %v)", label, r, theme)
+		}
+		previous = r
+	}
+}
+
 func TestAppearanceSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := config.Load()
@@ -32,7 +61,7 @@ func TestAppearanceSettings(t *testing.T) {
 	choose := func(label, action string, want mygo.ThemeSource) {
 		t.Helper()
 		v.KeyPress(ui.Cmd, ui.KeyComma)
-		for _, button := range []string{label, action} {
+		for _, button := range []string{"Appearance", label, action} {
 			if err := v.Click(button); err != nil {
 				t.Fatal(err, v.Texts())
 			}
@@ -47,6 +76,22 @@ func TestAppearanceSettings(t *testing.T) {
 	choose("System", "Save", mygo.ThemeSystem)
 	choose("Light", "Save", mygo.ThemeLight)
 	choose("Restore Defaults", "Save", mygo.ThemeSystem)
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	general, ok := v.Find("General")
+	appearance, okAppearance := v.Find("Appearance")
+	machines, okMachines := v.Find("Machines")
+	content, okContent := v.Find("hc path")
+	if !ok || !okAppearance || !okMachines || !okContent || general.Y >= appearance.Y || appearance.Y >= machines.Y || appearance.X+appearance.W > content.X {
+		t.Fatal("settings navigation should be on the left", general, appearance, machines, content)
+	}
+	for _, label := range []string{"Show terminal notifications", "Appearance", "Dark", "General", "Restore Defaults", "Save"} {
+		if err := v.Click(label); err != nil {
+			t.Fatal(err, v.Texts())
+		}
+	}
+	if a.terminalNotifications || a.theme.Peek() != mygo.ThemeDark {
+		t.Fatal("restoring general settings changed the appearance draft")
+	}
 }
 
 func TestWindowThemeChange(t *testing.T) {
@@ -111,6 +156,7 @@ func TestFontSettings(t *testing.T) {
 		}
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Increase UI font size")
 	click("UI font weight")
 	v.KeyPress(0, ui.KeyDown)
@@ -120,6 +166,7 @@ func TestFontSettings(t *testing.T) {
 		t.Fatal("cancel applied fonts")
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Increase UI font size")
 	click("Decrease Terminal font size")
 	var regular, mono string
@@ -155,6 +202,7 @@ func TestFontSettings(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Restore Defaults")
 	click("Save")
 	got, err = config.Load()
@@ -163,6 +211,7 @@ func TestFontSettings(t *testing.T) {
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Increase Terminal font size")
 	click("Save")
 	if !a.settingsOpen.Peek() || a.fonts.Peek() != cfg.Fonts {
@@ -188,6 +237,7 @@ func TestTerminalSmoothing(t *testing.T) {
 		}
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Thicken")
 	click("Cancel")
 	if a.fonts.Peek() != cfg.Fonts {
@@ -204,9 +254,11 @@ func TestTerminalSmoothing(t *testing.T) {
 		{"Restore Defaults", false, false},
 	} {
 		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Appearance")
 		click(tc.choice)
 		click("Save")
 		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Appearance")
 		click("Save")
 		got, err := config.Load()
 		font := terminalFont(got.Fonts)
@@ -233,6 +285,7 @@ func TestCustomFontWeights(t *testing.T) {
 		}
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("UI font weight")
 	v.Type("453")
 	click("Terminal font weight")
@@ -243,12 +296,14 @@ func TestCustomFontWeights(t *testing.T) {
 		t.Fatal(got, err, v.Texts())
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
 	click("Save")
 	if a.fonts.Peek() != got.Fonts || a.settingsOpen.Peek() {
 		t.Fatal("reopening settings changed custom weights")
 	}
 	for _, value := range []string{"99", "901", "450.5", "450 invalid", ""} {
 		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Appearance")
 		click("Terminal font weight")
 		v.KeyPress(0, ui.KeyBackspace)
 		v.Type(value)

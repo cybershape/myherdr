@@ -244,19 +244,13 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 	key := "machine/" + m.Name
 	folded := header && a.side.Folded[key]
-	name, glyph := m.Name, "server"
-	if name == "" {
-		name, glyph = "This computer", "monitor"
-		if a.client.SSH != "" {
-			name, glyph = a.client.SSH, "server"
-		}
-	}
+	name, glyph := a.hostName(m.Name), a.machineIcon(m.Machine)
 	color := machineColors[(1+slices.Index(a.side.Machines, m.Name))%len(machineColors)]
 	connected := m.State == "connected" && !m.away
 	add := func() { a.newSpace(m.Name, "") }
 	if header {
 		a.sidebarHeader().Label(name).Tooltip(m.Why).OnClick(func() { a.fold(key) }).Children(func() {
-			a.sideIcon(glyph, 14).Style(s.TextColor(color))
+			machineGlyph(glyph, 14*a.unit, color)
 			ui.Text(name).Style(single, s.MaxWidth(224), s.TextColor(color))
 			a.rule(color, 0.5)
 			if !connected && !m.away {

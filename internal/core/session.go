@@ -6,8 +6,8 @@ import (
 )
 
 type Machine struct {
-	Name, State, Why string
-	Temporary        bool
+	ID, Name, Target, State, Why string
+	Temporary, Via               bool
 }
 
 type ProgramStatus struct {
