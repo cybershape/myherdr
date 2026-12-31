@@ -195,6 +195,10 @@ func (a *app) newSpace(host, cwd string) {
 	a.createIn(host, cwd, fmt.Sprintf("my-%x", id))
 }
 func (a *app) createIn(host, cwd, space string) {
+	a.startTerminal(host, cwd, space, a.open)
+}
+
+func (a *app) startTerminal(host, cwd, space string, opened func(core.Session)) {
 	if a.creating {
 		return
 	}
@@ -217,7 +221,9 @@ func (a *app) createIn(host, cwd, space string) {
 					delete(a.side.Closed, spaceKey{host, space}.String())
 				}
 				a.terminalRevision++
-				a.open(item)
+				if !a.finished[item.Address] && item.State != "finished" {
+					opened(item)
+				}
 				a.requestRefresh()
 			}
 			a.changed()

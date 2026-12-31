@@ -24,6 +24,8 @@ type Pane struct {
 	Children         []Pane
 }
 
+func (p Pane) Terminals() []string { return p.terminals(nil) }
+
 func (p Pane) terminals(ids []string) []string {
 	if p.Hidden {
 		return ids
@@ -63,7 +65,7 @@ func readSpaces(w *protocol.Wire, host string) ([]Space, error) {
 		}
 		space := Space{ID: item.ID, Name: item.Name, Folder: item.Folder}
 		for _, tab := range item.Tabs {
-			ids := tab.Root.terminals(nil)
+			ids := tab.Root.Terminals()
 			space.Tabs = append(space.Tabs, SpaceTab{ID: tab.ID, Name: tab.Name, Root: tab.Root, Terminals: ids})
 			space.Terminals = append(space.Terminals, ids...)
 		}

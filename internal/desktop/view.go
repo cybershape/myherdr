@@ -51,6 +51,8 @@ func (a *app) view() {
 	a.sidebarShortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
+	ui.Shortcut(ui.Cmd, ui.KeyD, func() { a.splitPane("row") })
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyD, func() { a.splitPane("column") })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
 	width := ui.NewSignal(a.side.Width)

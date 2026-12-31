@@ -122,6 +122,14 @@ func (a *app) spaceTabs(g spaceGroup) []*sideTab {
 	used := map[string]bool{}
 	makeTab := func(ids []string, name string, child bool) *sideTab {
 		t := &sideTab{}
+		if len(a.side.Splits) > 0 {
+			var expanded []string
+			for _, id := range ids {
+				_, root := a.splitRoot(g.key.host, id)
+				expanded = append(expanded, root.Terminals()...)
+			}
+			ids = expanded
+		}
 		for _, id := range ids {
 			p, ok := byID[id]
 			if !ok || used[id] {

@@ -44,6 +44,18 @@ func (a *app) setLiveList(list core.Inventory) {
 	for _, m := range list.Machines {
 		connected[m.Name] = m.State == "connected"
 	}
+	for address, root := range a.side.Splits {
+		host := (core.Session{Address: address}).Host()
+		if !connected[host] {
+			continue
+		}
+		for _, id := range root.Terminals() {
+			addr := paneAddress(host, id)
+			if !live[addr] && a.find(addr) == nil {
+				a.finished[addr] = true
+			}
+		}
+	}
 	for address, p := range a.panes {
 		if !live[address] && connected[p.Host()] && !p.lost && (p.disconnected || p.State == "live") {
 			a.finished[address] = true

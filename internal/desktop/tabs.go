@@ -170,27 +170,28 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 }
 
 func (a *app) layoutFor(group *tab) core.SpaceTab {
-	id := group.current.ID()
+	host := group.current.Host()
+	id, root := a.splitRoot(host, group.current.ID())
 	var match core.SpaceTab
-	for _, space := range a.inventory.Spaces[group.current.Host()] {
+	for _, space := range a.inventory.Spaces[host] {
 		for _, spec := range space.Tabs {
 			if len(spec.Terminals) == 0 {
 				continue
 			}
-			if group.layout.ID != "" && spec.ID == group.layout.ID {
-				return spec
+			sameTab := group.layout.ID != "" && spec.ID == group.layout.ID
+			hasAnchor := slices.Contains(spec.Terminals, id)
+			if sameTab && (hasAnchor || root.Content.Terminal == id) {
+				return a.withSplits(host, spec)
 			}
-			if slices.Contains(spec.Terminals, id) {
+			if hasAnchor {
 				match = spec
 			}
 		}
 	}
 	if len(match.Terminals) > 0 {
-		return match
+		return a.withSplits(host, match)
 	}
-	var root core.Pane
-	root.Content.Terminal = id
-	return core.SpaceTab{Root: root, Terminals: []string{id}}
+	return core.SpaceTab{Root: root, Terminals: root.Terminals()}
 }
 
 func paneAddress(host, id string) string {
@@ -219,6 +220,9 @@ func (a *app) forgetFinished() {
 }
 
 func (a *app) syncTabs() {
+	if len(a.finished) > 0 && len(a.side.Splits) > 0 {
+		defer a.pruneSplits()
+	}
 	if len(a.tabs) == 0 {
 		return
 	}

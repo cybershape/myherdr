@@ -145,7 +145,19 @@ func fakeCore() {
 			reply, _ := json.Marshal(map[string]any{"result": map[string]any{"code": 0, "stdout": []byte(stdout)}})
 			w.Send(0, protocol.Data, reply)
 		case "terminal.run":
-			if req.Params.On == "dev" && req.Params.Keep && req.Params.Labels["myherdr.space"] != "" {
+			if os.Getenv("MYHERDR_FAKE_SPLIT") == "1" {
+				if req.Params.On != "dev" || !req.Params.Keep || req.Params.Labels["myherdr.space"] != "s1" {
+					return
+				}
+				switch req.Params.Cwd {
+				case "/project":
+					w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t2","cwd":"/project","labels":{"myherdr.space":"s1"}}}`))
+				case "/child":
+					w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t3","cwd":"/child","labels":{"myherdr.space":"s1"}}}`))
+				default:
+					return
+				}
+			} else if req.Params.On == "dev" && req.Params.Keep && req.Params.Labels["myherdr.space"] != "" {
 				w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t2","name":"new"}}`))
 			}
 		case "terminal.attach":

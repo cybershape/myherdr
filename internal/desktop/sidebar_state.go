@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"myherdr/internal/config"
+	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -26,6 +27,7 @@ const defaultSidebarWidth = 340
 
 type sidebarState struct {
 	Width            float32
+	Splits           map[string]core.Pane `json:",omitempty"`
 	Folded, Closed   map[string]bool
 	Names            map[string]string
 	Order            map[string][]string
