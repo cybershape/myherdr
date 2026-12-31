@@ -208,8 +208,8 @@ func arrow(folded bool) string {
 	}
 	return "chevron-down"
 }
-func (a sidebarLayout) rule(color s.Color, alpha float32) {
-	ui.Box().Style(expand, s.MinWidth(8*a.unit), s.Height(1), s.Background(color), s.Opacity(alpha))
+func (a sidebarLayout) rule(color s.Color, alpha float32) ui.Element {
+	return ui.Box().Style(expand, s.MinWidth(8*a.unit), s.Height(1), s.Background(color), s.Opacity(alpha))
 }
 func (a sidebarLayout) sidebarHeader() ui.Element {
 	return ui.Row().Style(s.Height(22*a.unit), s.Padding(0, rowPadding*a.unit), s.Gap(4*a.unit), s.Align(s.Center), s.TextColor(sideDim), s.FontWeight(s.Medium), s.NoShrink(true), s.Cursor(s.CursorPointer)).Role(ui.RoleButton)
@@ -224,15 +224,18 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 	}
 	folded := a.side.Folded[key]
 	ui.Column().Style(s.Background(bg), s.MarginTop(4*a.unit), s.Radius(6*a.unit), s.NoShrink(true)).Children(func() {
-		head := a.sidebarHeader().Style(s.MarginTop(4 * a.unit)).Label(title).OnClick(func() { a.fold(key) })
-		if !folded {
-			head.Style(s.MarginBottom(4 * a.unit))
+		margin := 4 * a.unit
+		if folded {
+			margin = 2 * a.unit
 		}
-		head.Children(func() {
+		a.sidebarHeader().Style(s.Margin(margin, 0)).Label(title).OnClick(func() { a.fold(key) }).Children(func() {
 			a.sideIcon(glyph, 14).Style(s.TextColor(color))
 			ui.Text(strings.ToUpper(title)).Style(single, s.MaxWidth(224))
-			a.rule(sideLine, 1)
-			a.tailColumns(tailMinWidth, func() {
+			rule := a.rule(sideLine, 1)
+			if len(items) < 10 {
+				rule.Style(s.MarginRight(-3 * a.unit))
+			}
+			a.tailColumns(0, func() {
 				a.tailCell().Children(func() { ui.Text(fmt.Sprint(len(items))).Label(title + " count") })
 			}, func() { a.sideIcon(arrow(folded), 12) })
 		})
@@ -254,11 +257,15 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 		a.sidebarHeader().Label(name).Tooltip(m.Why).OnClick(func() { a.fold(key) }).Children(func() {
 			machineGlyph(glyph, 14*a.unit, color)
 			ui.Text(name).Style(single, s.MaxWidth(224), s.TextColor(color))
-			a.rule(color, 0.5)
-			if !connected && !m.away {
+			rule := a.rule(color, 0.5)
+			minWidth := float32(tailMinWidth)
+			if connected {
+				minWidth = 0
+				rule.Style(s.MarginRight(-2 * a.unit))
+			} else if !m.away {
 				ui.Text(strings.ReplaceAll(m.State, "_", " ")).Style(single)
 			}
-			a.tailColumns(tailMinWidth, func() {
+			a.tailColumns(minWidth, func() {
 				a.tailCell().Children(func() {
 					if connected {
 						a.sideIcon("plus", 12).Style(sideHover).Label("New space here " + name).Tooltip("New space here").Role(ui.RoleButton).OnClick(add)

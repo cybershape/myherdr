@@ -492,6 +492,74 @@ func TestSidebarTitleGap(t *testing.T) {
 	}
 }
 
+func TestSidebarFoldedSectionCenter(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	a.side.Folded["idle"], a.side.Folded["away"] = true, true
+	v := ui.NewTesterWith(a.view, 1060, 920, ui.TesterOptions{Dark: true})
+	defer v.Close()
+	img := v.Image()
+	for _, title := range []string{"IDLE MACHINES", "UNREACHABLE MACHINES"} {
+		text, ok := v.Find(title)
+		if !ok {
+			t.Fatalf("missing %s", title)
+		}
+		x, y := int(text.X)-2, int(text.Y+text.H/2)
+		bg := img.RGBAAt(x, y)
+		top, bottom := y, y
+		for top > 0 && img.RGBAAt(x, top-1) == bg {
+			top--
+		}
+		for bottom < img.Bounds().Max.Y && img.RGBAAt(x, bottom) == bg {
+			bottom++
+		}
+		ink := image.Rectangle{}
+		for row := top; row < bottom; row++ {
+			for col := int(text.X); col < int(text.X+text.W); col++ {
+				if img.RGBAAt(col, row) != bg {
+					ink = ink.Union(image.Rect(col, row, col+1, row+1))
+				}
+			}
+		}
+		if ink.Empty() || math.Abs(float64(ink.Min.Y+ink.Max.Y-top-bottom)) > 2 {
+			t.Errorf("%s: text %v not centered in background %d..%d", title, ink, top, bottom)
+		}
+	}
+}
+
+func TestMachineRuleGap(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	v := ui.NewTester(a.view, 1060, 920)
+	defer v.Close()
+	img := v.Image()
+	for _, name := range []string{"New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"} {
+		bounds, ok := v.Find(name)
+		if !ok {
+			t.Fatalf("missing %s", name)
+		}
+		x, y := int(bounds.X), int(bounds.Y+bounds.H/2)
+		bg := img.RGBAAt(x-1, y)
+		left := x
+		for left > x-40 && img.RGBAAt(left-1, y) == bg {
+			left--
+		}
+		right := int(bounds.X + bounds.W)
+		for row := int(bounds.Y); row < int(bounds.Y+bounds.H); row++ {
+			col := x
+			for col < right && img.RGBAAt(col, row) == bg {
+				col++
+			}
+			right = col
+		}
+		if right-left != 4 {
+			t.Errorf("%s: gap = %d, want 4 (bounds %v, gap %d..%d)", name, right-left, bounds, left, right)
+		}
+	}
+}
+
 func TestSidebarTailColumns(t *testing.T) {
 	a := newApp(config.Config{Fonts: config.DefaultFonts()})
 	defer a.shutdown()
