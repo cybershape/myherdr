@@ -42,6 +42,13 @@ func (c Client) List(ctx context.Context) (Inventory, error) {
 	return list, nil
 }
 
+func (c Client) MarkSeen(ctx context.Context, address string, turn uint64) error {
+	return c.call(ctx, "terminal.label", map[string]any{
+		"terminal": address,
+		"labels":   map[string]string{"herdr.seen": fmt.Sprint(turn)},
+	}, nil)
+}
+
 func (c Client) Run(ctx context.Context, host string) (Session, error) {
 	return c.RunIn(ctx, host, "", "")
 }

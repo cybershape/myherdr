@@ -20,6 +20,7 @@ type terminalPane struct {
 	owner            *tab
 	view             ui.Element
 	term             *terminal.Terminal
+	ready            bool
 	disconnected     bool
 	problem          string
 	lost             bool
@@ -36,9 +37,6 @@ func (a *app) redrawPanes() {
 func (a *app) activate(t *terminalPane) {
 	prev := a.active.Peek()
 	if t != nil {
-		if a.windowActive && !t.disconnected {
-			a.markSeen(t.Address)
-		}
 		t.owner.current = t
 		a.scrollTarget = t.Address
 	}
@@ -117,9 +115,16 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		},
 	})
 	term, err := terminal.New(terminal.Options{
-		Conn: &progressConn{Stream: conn, onProgress: func(value string) {
-			update(func() { t.progress = value })
-		}},
+		Conn: &progressConn{
+			Stream: conn,
+			onReady: func() {
+				update(func() {
+					t.ready = true
+					a.syncSeen()
+				})
+			},
+			onProgress: func(value string) { update(func() { t.progress = value }) },
+		},
 		Theme:            lightTerminal,
 		DarkTheme:        darkTerminal,
 		NoClipboardWrite: !a.clipboardWrite,
@@ -151,6 +156,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 		OnExit: func(_ int) {
 			update(func() {
 				t.disconnected = true
+				a.syncSeen()
 				if err := conn.AttachError(); err != nil {
 					t.problem = err.Error()
 				}

@@ -10,11 +10,16 @@ import (
 type progressConn struct {
 	*core.Stream
 	scan       progressScanner
+	onReady    func()
 	onProgress func(string)
 }
 
 func (c *progressConn) Read(buf []byte) (int, error) {
 	n, err := c.Stream.Read(buf)
+	if n > 0 && c.onReady != nil {
+		c.onReady()
+		c.onReady = nil
+	}
 	c.scan.feed(buf[:n], c.onProgress)
 	return n, err
 }

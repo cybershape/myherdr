@@ -94,6 +94,19 @@ func fakeCore() {
 			return
 		}
 		switch req.Method {
+		case "terminal.label":
+			if len(req.Params.Labels) != 1 || req.Params.Labels["herdr.seen"] == "" {
+				return
+			}
+			if path := os.Getenv("MYHERDR_FAKE_SEEN"); path != "" {
+				f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+				if err != nil {
+					return
+				}
+				fmt.Fprintln(f, req.Params.Terminal, req.Params.Labels["herdr.seen"])
+				f.Close()
+			}
+			w.Send(0, protocol.Data, []byte(`{"result":{}}`))
 		case "terminal.list":
 			w.Send(0, protocol.Data, []byte(`{"result":{"machines":[{"name":"dev","state":"connected"}],"terminals":[{"address":"t1","name":"shell","cwd":"~/src/myherdr","labels":{"session":"irrelevant"}},{"address":"t2","name":"worker","parent":"t1"},{"address":"dev/t1","name":"remote","cwd":"~/projects/service","labels":{"herdr.space":"s1"}}]}}`))
 		case "doc.get":

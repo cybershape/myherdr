@@ -56,6 +56,7 @@ func prunePane(node core.Pane, finished func(string) bool) (core.Pane, bool) {
 
 func (a *app) paneView() {
 	a.layoutRevision.Get()
+	defer a.post(a.syncSeen)
 	active := a.active.Peek()
 	if active == nil {
 		a.empty()

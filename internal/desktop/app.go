@@ -37,6 +37,7 @@ type app struct {
 	stopWatch            context.CancelFunc
 	terminalRevision     uint64
 	attention            map[string]attention
+	seenWrites           map[string]chan struct{}
 	windowActive         bool
 	listErr, actionErr   string
 }
@@ -80,6 +81,7 @@ func newApp(cfg config.Config) *app {
 		ctx:            ctx,
 		cancel:         cancel,
 		attention:      make(map[string]attention),
+		seenWrites:     make(map[string]chan struct{}),
 		windowActive:   true,
 		sidebarRuntime: sidebarRuntime{
 			side:            newSidebarState(),
@@ -109,6 +111,7 @@ func (a *app) shutdown() {
 	}
 	a.stopGuard()
 	a.saveSidebar()
+	a.flushSeen()
 	a.cancel()
 	for _, t := range a.panes {
 		t.term.Close()

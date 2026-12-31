@@ -1,11 +1,144 @@
 package desktop
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"myherdr/internal/config"
 	"myherdr/internal/core"
 )
+
+func TestSeenAcrossRestart(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "seen")
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	t.Setenv("MYHERDR_FAKE_SEEN", log)
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	cfg := config.Config{HC: exe, Fonts: config.DefaultFonts()}
+	item := core.Session{Address: "dev/t1", Turn: 8, Labels: map[string]string{"herdr.seen": "7"}, Status: core.ProgramStatus{State: "done"}}
+	func() {
+		a := newApp(cfg)
+		v := ui.NewTester(a.view, 940, 560)
+		defer v.Close()
+		defer a.shutdown()
+		a.setWindowActive(false)
+		a.setTerminals([]core.Session{item})
+		a.open(item)
+		deadline := time.Now().Add(8 * time.Second)
+		for !strings.Contains(a.active.Peek().term.Text(), "connected to dev/t1") {
+			if time.Now().After(deadline) {
+				t.Fatal("terminal did not connect")
+			}
+			v.Frame()
+			time.Sleep(10 * time.Millisecond)
+		}
+		v.Frame()
+		if !a.attention[item.Address].unread {
+			t.Fatal("inactive window consumed an unread turn")
+		}
+		a.setWindowActive(true)
+		a.setTerminals([]core.Session{item})
+		if a.attention[item.Address].unread {
+			t.Fatal("stale snapshot undid the local read")
+		}
+	}()
+	data, err := os.ReadFile(log)
+	if err != nil || string(data) != "dev/t1 8\n" {
+		t.Fatalf("expected a single shared read before shutdown, got %q, %v", data, err)
+	}
+	item.Labels["herdr.seen"] = strings.Fields(string(data))[1]
+	reopened := newApp(cfg)
+	defer reopened.shutdown()
+	reopened.setTerminals([]core.Session{item})
+	if reopened.program(item).State != "idle" {
+		t.Fatal("read turn became unread after restarting")
+	}
+	reopened.onEvent(core.Event{Type: "turn", Terminal: item.Address, Data: core.Session{Turn: 9}})
+	if reopened.program(item).State != "done" {
+		t.Fatal("next turn should be unread")
+	}
+}
+
+func TestSeenVisiblePanes(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "seen")
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	t.Setenv("MYHERDR_FAKE_SEEN", log)
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	a := newApp(config.Config{HC: exe, Fonts: config.DefaultFonts()})
+	v := ui.NewTester(a.view, 1040, 640)
+	defer v.Close()
+	defer a.shutdown()
+	status := core.ProgramStatus{State: "done"}
+	items := []core.Session{
+		{Address: "t1", Turn: 2, Status: status, Labels: map[string]string{"herdr.seen": "1"}},
+		{Address: "t2", Turn: 3, Status: status},
+		{Address: "t3", Turn: 4, Status: status, Labels: map[string]string{"herdr.seen": "3"}},
+	}
+	a.side.Splits = map[string]core.Pane{"t1": {Type: "row", Children: []core.Pane{terminalLeaf("t1"), terminalLeaf("t2")}}}
+	a.setTerminals(items)
+	a.setWindowActive(false)
+	a.open(items[2])
+	a.open(items[0])
+	a.setWindowActive(true)
+	deadline := time.Now().Add(8 * time.Second)
+	for !a.find("t1").ready || !a.find("t2").ready || len(a.seenWrites) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("visible panes did not finish syncing")
+		}
+		v.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a.attention["t1"].unread || !a.attention["t3"].unread {
+		t.Fatal("only visible panes should be read", a.attention)
+	}
+	label := func(value string) {
+		a.onEvent(core.Event{Type: "labels", Terminal: "t1", Data: core.Session{Labels: map[string]string{"herdr.seen": value}}})
+	}
+	label("2")
+	label("1")
+	a.syncSeen()
+	if !a.attention["t1"].unread || len(a.seenWrites) > 0 {
+		t.Fatal("overrode another client's mark unread")
+	}
+	a.setWindowActive(false)
+	a.client.HC = filepath.Join(t.TempDir(), "missing-hc")
+	a.setWindowActive(true)
+	for len(a.seenWrites) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("failed label request never returned")
+		}
+		v.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !a.attention["t1"].unread || a.attention["t1"].pending {
+		t.Fatal("failed request was treated as a successful write")
+	}
+	a.client.HC = exe
+	a.syncSeen()
+	a.onEvent(core.Event{Type: "turn", Terminal: "t1", Data: core.Session{Turn: 3}})
+	a.onEvent(core.Event{Type: "turn", Terminal: "t1", Data: core.Session{Turn: 3}})
+	label("2")
+	if a.attention["t1"].unread {
+		t.Fatal("previous label acknowledgment overrode the latest read")
+	}
+	a.flushSeen()
+	data, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(data), "t2 3\n") != 1 || strings.ReplaceAll(string(data), "t2 3\n", "") != "t1 2\nt1 2\nt1 3\n" {
+		t.Fatalf("unexpected read order or duplicate writes: %q, %v", data, err)
+	}
+}
 
 func TestSharedSeenAndMainStatus(t *testing.T) {
 	a := newApp(config.Config{})
@@ -32,9 +165,9 @@ func TestSharedSeenAndMainStatus(t *testing.T) {
 	check("idle")
 	event("labels", core.Session{Labels: map[string]string{"herdr.seen": "4"}})
 	check("done")
-	a.markSeen(item.Address)
-	check("idle")
 	a.setTerminals(a.inventory.Terminals)
+	check("done")
+	event("labels", core.Session{Labels: map[string]string{"herdr.seen": "5"}})
 	check("idle")
 	event("turn", core.Session{Turn: 6})
 	check("done")
