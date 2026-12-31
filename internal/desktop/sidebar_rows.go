@@ -256,28 +256,6 @@ func age(since time.Time) (value, unit string) {
 	return fmt.Sprint(int(d.Hours() / 24)), "d"
 }
 
-var (
-	rippleExpand = ui.CubicBezier(0.165, 0.84, 0.44, 1)
-	rippleFade   = ui.CubicBezier(0.3, 0.61, 0.355, 1)
-)
-
-func drawRipple(p *ui.Painter, r ui.Rect) {
-	const period = 1800
-	elapsed := int64(180)
-	if !p.ReduceMotion() {
-		elapsed = p.Now().UnixMilli() % period
-		p.AnimationFrameRate(30)
-	}
-	scale := min(r.W, r.H) / 44
-	for _, offset := range [...]int64{0, period / 2} {
-		phase := float32((elapsed+offset)%period) / period
-		radius := (1 + 19*rippleExpand(phase)) * scale
-		var ring ui.Path
-		ring.Circle(r.X+r.W/2, r.Y+r.H/2, radius)
-		p.StrokePath(&ring, 2*scale, sideRed.Alpha(1-rippleFade(phase)))
-	}
-}
-
 const loopCurve = "c -2 -2.7 -3.6 -4 -5.5 -4 a 4 4 0 0 0 0 8 c 1.9 0 3.5 -1.3 5.5 -4" +
 	"s 3.6 -4 5.5 -4 a 4 4 0 0 1 0 8 c -1.9 0 -3.5 -1.3 -5.5 -4"
 
@@ -322,7 +300,7 @@ func (a sidebarLayout) statusMark(state string, spinner uint8) {
 	case "done":
 		mark = loading.Pulse(loading.Options{Size: 16 * a.unit, Color: sideGreen, FrameRate: 30})
 	case "blocked":
-		mark = a.centerIcon(16).Draw(drawRipple)
+		mark = loading.BouncingDots(loading.Options{Size: 16 * a.unit, Color: sideRed, FrameRate: 30})
 	default:
 		mark = a.centerIcon(16).Children(func() {
 			a.centerIcon(7).Style(s.Radius(4*a.unit), s.BorderWidth(1.5*a.unit), s.BorderColor(s.Hex("#989898")))

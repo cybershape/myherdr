@@ -246,11 +246,12 @@ func TestSidebarStatusAnimations(t *testing.T) {
 							t.Fatal("working marker should match MyGo Comet")
 						}
 					} else {
-						opts.Now = opts.Now.Add(900 * time.Millisecond)
-						later := ui.NewTesterWith(view, 32, 32, opts)
-						defer later.Close()
-						if !slices.Equal(first, later.Image().Pix) {
-							t.Fatal("blocked marker should repeat after 900 ms")
+						dots := ui.NewTesterWith(func() {
+							loading.BouncingDots(loading.Options{Size: 16, Color: sideRed, FrameRate: 30})
+						}, 32, 32, opts)
+						defer dots.Close()
+						if !slices.Equal(first, dots.Image().Pix) {
+							t.Fatal("blocked marker should match MyGo BouncingDots")
 						}
 					}
 					v.Advance(300 * time.Millisecond)
