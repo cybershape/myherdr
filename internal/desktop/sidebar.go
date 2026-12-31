@@ -210,7 +210,7 @@ func (a sidebarLayout) rule(color s.Color, alpha float32) {
 	ui.Box().Style(expand, s.MinWidth(8*a.unit), s.Height(1), s.Background(color), s.Opacity(alpha))
 }
 func (a sidebarLayout) sidebarHeader() ui.Element {
-	return ui.Row().Style(s.Height(22*a.unit), s.Padding(0, 10*a.unit, 0, 8*a.unit), s.Gap(4*a.unit), s.Align(s.Center), s.TextColor(sideDim), s.FontWeight(s.Medium), s.NoShrink(true), s.Cursor(s.CursorPointer)).Role(ui.RoleButton)
+	return ui.Row().Style(s.Height(22*a.unit), s.Padding(0, rowPadding*a.unit), s.Gap(4*a.unit), s.Align(s.Center), s.TextColor(sideDim), s.FontWeight(s.Medium), s.NoShrink(true), s.Cursor(s.CursorPointer)).Role(ui.RoleButton)
 }
 func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, active string) {
 	if len(items) == 0 {
@@ -230,8 +230,9 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 			a.sideIcon(glyph, 14).Style(s.TextColor(color))
 			ui.Text(strings.ToUpper(title)).Style(single, s.MaxWidth(224))
 			a.rule(sideLine, 1)
-			ui.Text(fmt.Sprint(len(items)))
-			a.sideIcon(arrow(folded), 12)
+			a.tailColumns(func() {
+				a.tailCell().Children(func() { ui.Text(fmt.Sprint(len(items))).Label(title + " count") })
+			}, func() { a.sideIcon(arrow(folded), 12) })
 		})
 		if !folded {
 			for _, m := range items {
@@ -258,15 +259,20 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 			a.sideIcon(glyph, 14).Style(s.TextColor(color))
 			ui.Text(name).Style(single, s.MaxWidth(224), s.TextColor(color))
 			a.rule(color, 0.5)
-			if connected {
-				a.sideIcon("plus", 12).Style(sideHover).Label("New space here " + name).Tooltip("New space here").Role(ui.RoleButton).OnClick(add)
-			} else if m.away {
-				dot(sideRed)
-			} else {
-				ui.Text(strings.ReplaceAll(m.State, "_", " "))
-				dot(sideDim)
+			if !connected && !m.away {
+				ui.Text(strings.ReplaceAll(m.State, "_", " ")).Style(single)
 			}
-			a.sideIcon(arrow(folded), 12)
+			a.tailColumns(func() {
+				a.tailCell().Children(func() {
+					if connected {
+						a.sideIcon("plus", 12).Style(sideHover).Label("New space here " + name).Tooltip("New space here").Role(ui.RoleButton).OnClick(add)
+					} else if m.away {
+						dot(sideRed)
+					} else {
+						dot(sideDim)
+					}
+				})
+			}, func() { a.sideIcon(arrow(folded), 12) })
 		})
 	}
 	if folded {
@@ -274,7 +280,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 	}
 	if len(m.spaces) == 0 || m.spaces[0].key.id == "" {
 		if connected || m.State == "connecting" {
-			row := a.treeRow(0, spaceHeight).Style(s.TextColor(sideDim))
+			row := a.treeRow(spaceHeight).Style(s.TextColor(sideDim))
 			if connected {
 				row.Style(sideHover).Role(ui.RoleButton).Label("New space there " + name).OnClick(add).Children(func() { a.sideIcon("plus", 12); ui.Text("New space there") })
 			} else {

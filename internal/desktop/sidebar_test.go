@@ -58,7 +58,7 @@ func TestSidebarUIFont(t *testing.T) {
 		ref := ui.NewTester(func() {
 			ui.Column().Style(s.Align(s.Start), s.Font(fonts.UIFamily), s.FontSize(fonts.UISize)).Children(func() {
 				ui.Text("myherdr")
-				ui.Text("↑2")
+				ui.Text("2").Label("↑2")
 				ui.Text("等待授权")
 			})
 		}, 300, 200)
@@ -215,6 +215,160 @@ func TestSidebarSpacing(t *testing.T) {
 	}
 }
 
+func TestSidebarStatusAnimations(t *testing.T) {
+	for _, tc := range []struct {
+		state  string
+		period int64
+	}{
+		{"working", 1000},
+		{"blocked", 900},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			for _, dark := range []bool{false, true} {
+				for _, reduced := range []bool{false, true} {
+					state := ui.NewSignal(tc.state)
+					view := func(ms int64) *ui.Tester {
+						return ui.NewTesterWith(func() {
+							ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get()) })
+						}, 32, 32, ui.TesterOptions{Now: time.UnixMilli(ms), Dark: dark, ReduceMotion: reduced})
+					}
+					v := view(100)
+					defer v.Close()
+					frame := v.Image()
+					first := frame.Pix
+					bg := frame.RGBAAt(31, 31)
+					var tint int
+					for i := 0; i < len(first); i += 4 {
+						tint += (int(first[i+2]) - int(bg.B)) - (int(first[i]) - int(bg.R))
+					}
+					if tc.state == "working" && tint <= 0 || tc.state == "blocked" && tint >= 0 {
+						t.Fatalf("unexpected blue-red balance %d in dark=%t", tint, dark)
+					}
+					later := view(100 + tc.period)
+					repeated := later.Image().Pix
+					later.Close()
+					if !slices.Equal(first, repeated) {
+						t.Fatalf("marker should repeat after %d ms", tc.period)
+					}
+					v.Advance(300 * time.Millisecond)
+					if slices.Equal(first, v.Image().Pix) != reduced {
+						t.Fatalf("unexpected motion with reduced motion %t", reduced)
+					}
+					state.Set("idle")
+					v.Frame()
+					idle := v.Image().Pix
+					v.Advance(300 * time.Millisecond)
+					if slices.Equal(first, idle) || !slices.Equal(idle, v.Image().Pix) {
+						t.Fatal("idle marker should replace the animation and stay still")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSidebarPulseDot(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, reduced := range []bool{false, true} {
+			state := ui.NewSignal("done")
+			newView := func(ms int64) *ui.Tester {
+				return ui.NewTesterWith(func() {
+					ui.Dynamic(func() { sidebarLayout{unit: 1}.statusMark(state.Get()) })
+				}, 32, 32, ui.TesterOptions{Now: time.UnixMilli(ms), Dark: dark, ReduceMotion: reduced})
+			}
+			v := newView(1200)
+			defer v.Close()
+			start := v.Image().Pix
+			later := newView(2400)
+			repeated := later.Image().Pix
+			later.Close()
+			if !slices.Equal(start, repeated) {
+				t.Fatal("pulse should repeat after 1200 ms")
+			}
+			v.Advance(600 * time.Millisecond)
+			peak := v.Image()
+			if slices.Equal(start, peak.Pix) != reduced {
+				t.Fatalf("unexpected pulse motion with reduced motion %t", reduced)
+			}
+			r, ok := v.Find("done")
+			if !ok {
+				t.Fatal("missing done marker")
+			}
+			c := peak.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+			if c.G <= c.R || c.G <= c.B {
+				t.Fatalf("expected green pulse in dark=%t, got %v", dark, c)
+			}
+			state.Set("idle")
+			v.Frame()
+			idle := v.Image().Pix
+			v.Advance(600 * time.Millisecond)
+			if slices.Equal(start, idle) || !slices.Equal(idle, v.Image().Pix) {
+				t.Fatal("idle marker should replace the pulse and stay still")
+			}
+		}
+	}
+}
+
+func TestSidebarTailColumns(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	feature := location{"", "/feature"}
+	repo := a.repos[feature]
+	repo.Behind = 1
+	a.repos[feature] = repo
+	for addr, elapsed := range map[string]time.Duration{"t1": 2 * time.Hour, "t4": 72 * time.Hour, "t5": 14 * time.Minute} {
+		stamp := a.side.Times[addr]
+		stamp.Since = time.Now().Add(-elapsed)
+		a.side.Times[addr] = stamp
+	}
+	v := ui.NewTester(a.view, 1060, 1200)
+	defer v.Close()
+	center := func(label string) float32 {
+		t.Helper()
+		r, ok := v.Find(label)
+		if !ok {
+			t.Fatalf("missing %q in %v", label, v.Texts())
+		}
+		return r.X + r.W/2
+	}
+	for _, tc := range []struct{ size, width float32 }{
+		{13, 340}, {config.MinUISize, 340}, {config.MaxUISize, 340}, {config.MaxUISize, 200},
+	} {
+		if tc.width != a.side.Width {
+			v.PressButton(ui.Point{X: 340, Y: 250}, 0, 1)
+			v.MoveTo(ui.Point{X: tc.width, Y: 250})
+			v.ReleaseButton(ui.Point{X: tc.width, Y: 250}, 0)
+		}
+		fonts := a.fonts.Peek()
+		fonts.UISize = tc.size
+		a.fonts.Set(fonts)
+		v.Frame()
+		if a.side.Width != tc.width {
+			t.Fatalf("sidebar width %g, want %g", a.side.Width, tc.width)
+		}
+		minutes, ok := v.Find("14")
+		short, found := v.Find("<1")
+		if !ok || !found || math.Abs(float64(minutes.X+minutes.W-short.X-short.W)) > 1 {
+			t.Fatalf("size %g width %g: duration values not right aligned: %v, %v", tc.size, tc.width, minutes, short)
+		}
+		if gap := center("idle") - center("h"); math.Abs(float64(gap-18*tc.size/13)) > 1 {
+			t.Errorf("size %g width %g: unit to status spacing %g", tc.size, tc.width, gap)
+		}
+		for _, labels := range [][]string{
+			{"h", "m", "d", "↑2", "↓1", "New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"},
+			{"idle", "blocked", "working", "done", "6"},
+		} {
+			want := center(labels[0])
+			for _, label := range labels[1:] {
+				if got := center(label); math.Abs(float64(got-want)) > 1 {
+					t.Errorf("size %g width %g: %q center %g, want %g like %q", tc.size, tc.width, label, got, want, labels[0])
+				}
+			}
+		}
+	}
+}
+
 func TestSidebarTree(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := config.Load()
@@ -313,7 +467,7 @@ func TestSidebarAssets(t *testing.T) {
 			t.Error(name)
 		}
 	}
-	if age(time.Now().Add(-time.Hour)) != "1h" {
+	if value, unit := age(time.Now().Add(-time.Hour)); value != "1" || unit != "h" {
 		t.Fatal("duration")
 	}
 }
