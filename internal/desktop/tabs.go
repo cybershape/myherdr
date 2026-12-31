@@ -125,7 +125,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 			},
 			onProgress: func(value string) { update(func() { t.progress = value }) },
 		},
-		Theme:            lightTerminal,
+		Theme:            alabasterLight,
 		DarkTheme:        darkTerminal,
 		NoClipboardWrite: !a.clipboardWrite,
 		ClipboardRead:    terminal.ClipboardDeny,

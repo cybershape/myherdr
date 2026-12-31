@@ -79,6 +79,14 @@ func TestWindowThemeChange(t *testing.T) {
 				t.Fatalf("dark=%t, x=%d, color=%v", dark, x, img.At(x, 300))
 			}
 		}
+		if !dark {
+			for _, x := range []int{345, 620} {
+				r, g, b, _ := img.At(x, 300).RGBA()
+				if r != 0xf7f7 || g != 0xf7f7 || b != 0xf7f7 {
+					t.Fatalf("Alabaster Light background at x=%d: %v", x, img.At(x, 300))
+				}
+			}
+		}
 		if a.active.Peek() != pane || pane.disconnected {
 			t.Fatal("appearance change disrupted session")
 		}
