@@ -116,6 +116,30 @@ func SaveFonts(fonts Fonts) error {
 	if err != nil {
 		return err
 	}
+	return writeAtomic(path, data)
+}
+
+func SidebarPath() (string, error) {
+	p, err := configPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "sidebar.json"), nil
+}
+
+func SaveSidebar(state any) error {
+	path, err := SidebarPath()
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, data)
+}
+
+func writeAtomic(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*")
 	if err != nil {
 		return err

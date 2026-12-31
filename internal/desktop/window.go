@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"runtime"
 	"time"
 
 	"myherdr/internal/config"
@@ -13,6 +14,7 @@ func Run(cfg config.Config) error {
 	mygo.App.WhenReady(func() {
 		mygo.Theme.SetSource(mygo.ThemeDark)
 		a := newApp(cfg)
+		a.loadSidebar()
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},
 			{Label: "终端", Submenu: []*mygo.MenuItem{
@@ -24,11 +26,16 @@ func Run(cfg config.Config) error {
 			{Role: mygo.RoleEditMenu},
 			{Role: mygo.RoleWindowMenu},
 		}))
-		w := mygo.NewWindow(mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(func() {
+		opts := mygo.WindowOptions{Title: "MyHerdr", Width: 1180, Height: 760, MinWidth: 650, MinHeight: 400, Content: ui.View(func() {
 			a.view()
 			a.refresh()
 			go a.refreshPeriodically(cfg.RefreshSeconds)
-		})})
+		})}
+		if runtime.GOOS == "darwin" {
+			opts.TitleBarStyle = mygo.TitleBarHidden
+			opts.TrafficLightPosition = &mygo.Point{X: 16, Y: 21}
+		}
+		w := mygo.NewWindow(opts)
 		a.windowActive = w.IsFocused()
 		w.OnFocus(func() { a.setWindowActive(true) })
 		w.OnBlur(func() { a.setWindowActive(false) })

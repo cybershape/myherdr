@@ -46,7 +46,7 @@ func (a *app) setTerminals(items []core.Session) {
 		a.observe(*item)
 		if t := a.find(item.Address); t != nil {
 			if t.recovered(*item) {
-				a.attach(*item, t, t == a.active.Peek())
+				a.reattach(t, *item)
 				continue
 			}
 			item.ReportedDir = t.ReportedDir
@@ -58,14 +58,14 @@ func (a *app) setTerminals(items []core.Session) {
 			delete(a.attention, address)
 		}
 	}
-	for _, t := range a.tabs {
+	for _, t := range a.panes {
 		if !live[t.Address] {
 			t.Status, t.Records = core.ProgramStatus{}, nil
 		}
 	}
 }
 
-func (t *tab) recovered(item core.Session) bool {
+func (t *terminalPane) recovered(item core.Session) bool {
 	return item.Keep && item.PID > 0 && (t.lost || t.PID > 0 && item.PID != t.PID)
 }
 
@@ -79,12 +79,24 @@ func (a *app) syncSession(item core.Session) {
 }
 
 func (a *app) onEvent(e core.Event) {
+	if e.Type == "doc" {
+		if a.refreshing {
+			a.refreshAgain = true
+		} else {
+			a.refresh()
+		}
+		return
+	}
 	a.terminalRevision++
 	if e.Type == "snapshot" {
 		a.setTerminals(e.Terminals)
 	} else {
 		a.updateSession(e.Type, e.Terminal, e.Data)
 	}
+	if e.Type == "snapshot" || e.Type == "created" || e.Type == "record" || e.Type == "restarted" {
+		a.syncTabs()
+	}
+	a.updateSidebar()
 	a.changed()
 }
 
@@ -146,7 +158,7 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 	a.observe(item)
 	if t != nil {
 		if kind == "restarted" || t.recovered(item) {
-			a.attach(item, t, t == a.active.Peek())
+			a.reattach(t, item)
 		} else {
 			t.Session = item
 		}

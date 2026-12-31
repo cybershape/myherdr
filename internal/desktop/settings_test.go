@@ -24,7 +24,7 @@ func TestFontSettings(t *testing.T) {
 			t.Fatalf("%v %v", err, v.Texts())
 		}
 	}
-	click("设置")
+	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("增大界面字体")
 	click("取消")
 	if a.fonts.Peek() != cfg.Fonts {
@@ -57,7 +57,7 @@ func TestFontSettings(t *testing.T) {
 	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.UISize != 14 || got.TerminalSize != 13 || got.Fonts != a.fonts.Peek() {
 		t.Fatal(got, err)
 	}
-	click("设置")
+	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("恢复默认")
 	click("保存")
 	got, err = config.Load()
@@ -65,7 +65,7 @@ func TestFontSettings(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	click("设置")
+	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("增大终端字体")
 	click("保存")
 	if !a.settingsOpen.Peek() || a.fonts.Peek() != cfg.Fonts {

@@ -1,16 +1,25 @@
 package desktop
 
 import (
+	"reflect"
 	"slices"
 
 	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type tab struct {
+	layout  core.SpaceTab
+	current *terminalPane
+}
+
+type terminalPane struct {
 	core.Session
+	owner            *tab
+	view             ui.Element
 	term             *terminal.Terminal
 	disconnected     bool
 	problem          string
@@ -19,24 +28,27 @@ type tab struct {
 	notice, progress string
 }
 
-func (a *app) find(address string) *tab {
-	for _, t := range a.tabs {
-		if t.Address == address {
-			return t
-		}
-	}
-	return nil
+func (a *app) find(address string) *terminalPane { return a.panes[address] }
+
+func (a *app) redrawPanes() {
+	a.layoutRevision.Set(a.layoutRevision.Peek() + 1)
 }
 
-func (a *app) activate(t *tab) {
-	if t != nil && a.windowActive && !t.disconnected {
-		a.markSeen(t.Address)
-	}
-	if a.active.Peek() == t && t != nil {
-		a.focused.Focus()
-		return
+func (a *app) activate(t *terminalPane) {
+	prev := a.active.Peek()
+	if t != nil {
+		if a.windowActive && !t.disconnected {
+			a.markSeen(t.Address)
+		}
+		t.owner.current = t
+		a.scrollTarget = t.Address
 	}
 	a.active.Set(t)
+	if t != nil && prev != nil && prev.owner == t.owner && t.view.Valid() {
+		t.view.Focus()
+	} else {
+		a.redrawPanes()
+	}
 }
 
 func (a *app) open(item core.Session) {
@@ -45,15 +57,50 @@ func (a *app) open(item core.Session) {
 		a.activate(prev)
 		return
 	}
-	a.attach(item, prev, true)
+	if a.unavailable[item.Host()] {
+		a.actionErr = a.hostName(item.Host()) + " 当前不可用"
+		a.changed()
+		return
+	}
+	a.actionErr = ""
+	if prev != nil {
+		a.reattach(prev, item)
+	} else {
+		group := &tab{}
+		group.current = a.attach(item, group)
+		if group.current == nil {
+			return
+		}
+		a.tabs = append(a.tabs, group)
+		a.syncTabs()
+	}
+	a.activate(a.find(item.Address))
+	a.changed()
 }
 
-func (a *app) attach(item core.Session, prev *tab, activate bool) {
+func (a *app) reattach(prev *terminalPane, item core.Session) {
+	t := a.attach(item, prev.owner)
+	if t == nil {
+		return
+	}
+	if prev.owner.current == prev {
+		prev.owner.current = t
+	}
+	if a.active.Peek() == prev {
+		a.active.Set(t)
+	}
+	if a.active.Peek() == t.owner.current {
+		a.redrawPanes()
+	}
+	prev.term.Close()
+}
+
+func (a *app) attach(item core.Session, group *tab) *terminalPane {
 	item.ReportedDir = ""
-	t := &tab{Session: item}
+	t := &terminalPane{Session: item, owner: group}
 	update := func(fn func()) {
 		a.post(func() {
-			if a.ctx.Err() != nil || !slices.Contains(a.tabs, t) || t.disconnected {
+			if a.ctx.Err() != nil || a.find(t.Address) != t || t.disconnected {
 				return
 			}
 			fn()
@@ -62,6 +109,10 @@ func (a *app) attach(item core.Session, prev *tab, activate bool) {
 	}
 	conn := a.client.NewStream(a.ctx, item.Address, core.AttachOptions{
 		History: a.history, Background: background, Foreground: foreground,
+		CanRepaint: func() bool {
+			v := t.term.Viewport()
+			return !v.Alt && v.AtBottom && v.Total-v.Rows <= a.history
+		},
 	})
 	theme := terminal.DarkTheme()
 	theme.Background = s.Hex(background)
@@ -105,36 +156,137 @@ func (a *app) attach(item core.Session, prev *tab, activate bool) {
 		conn.Close()
 		a.actionErr = err.Error()
 		a.changed()
-		return
+		return nil
 	}
-	a.actionErr = ""
 	t.term = term
-	if prev != nil {
-		a.tabs[slices.Index(a.tabs, prev)] = t
-		prev.term.Close()
-	} else {
-		a.tabs = append(a.tabs, t)
-	}
-	if activate {
-		a.activate(t)
-	}
-	a.changed()
+	a.panes[item.Address] = t
+	return t
 }
 
-func (a *app) closeTab(t *tab) {
-	i := slices.Index(a.tabs, t)
+func (a *app) layoutFor(group *tab) core.SpaceTab {
+	id := group.current.ID()
+	var match core.SpaceTab
+	for _, space := range a.inventory.Spaces[group.current.Host()] {
+		for _, spec := range space.Tabs {
+			if len(spec.Terminals) == 0 {
+				continue
+			}
+			if group.layout.ID != "" && spec.ID == group.layout.ID {
+				return spec
+			}
+			if slices.Contains(spec.Terminals, id) {
+				match = spec
+			}
+		}
+	}
+	if len(match.Terminals) > 0 {
+		return match
+	}
+	var root core.Pane
+	root.Content.Terminal = id
+	return core.SpaceTab{Root: root, Terminals: []string{id}}
+}
+
+func paneAddress(host, id string) string {
+	if host == "" {
+		return id
+	}
+	return host + "/" + id
+}
+
+func (a *app) syncTabs() {
+	if len(a.tabs) == 0 {
+		return
+	}
+	live := make(map[string]core.Session, len(a.inventory.Terminals))
+	for _, item := range a.inventory.Terminals {
+		live[item.Address] = item
+	}
+	active := a.active.Peek()
+	used := make(map[string]bool)
+	kept := a.tabs[:0]
+	var next *terminalPane
+	for _, group := range a.tabs {
+		spec := a.layoutFor(group)
+		host := group.current.Host()
+		old := group.current
+		var first, selected *terminalPane
+		changed := !reflect.DeepEqual(group.layout.Root, spec.Root)
+		for _, id := range spec.Terminals {
+			addr := paneAddress(host, id)
+			if used[addr] {
+				continue
+			}
+			p := a.find(addr)
+			if item, ok := live[addr]; p == nil && ok && !a.unavailable[host] {
+				p = a.attach(item, group)
+				changed = true
+			}
+			if p == nil {
+				continue
+			}
+			used[addr] = true
+			p.owner = group
+			if first == nil {
+				first = p
+			}
+			if p == active || p == old && selected == nil {
+				selected = p
+			}
+		}
+		if first == nil {
+			continue
+		}
+		if selected == nil {
+			selected = first
+		}
+		group.layout, group.current = spec, selected
+		kept = append(kept, group)
+		if old == active || selected == active {
+			next = selected
+			if changed {
+				a.redrawPanes()
+			}
+		}
+	}
+	clear(a.tabs[len(kept):])
+	a.tabs = kept
+	for addr, p := range a.panes {
+		if !used[addr] {
+			delete(a.panes, addr)
+			p.term.Close()
+		}
+	}
+	if active != nil && !used[active.Address] {
+		if next == nil && len(kept) > 0 {
+			next = kept[0].current
+		}
+		a.activate(next)
+	}
+}
+
+func (a *app) closeTab(t *terminalPane) {
+	if t == nil {
+		return
+	}
+	i := slices.Index(a.tabs, t.owner)
 	if i < 0 {
 		return
 	}
 	a.tabs = slices.Delete(a.tabs, i, i+1)
-	if t == a.active.Peek() {
-		var next *tab
+	if t.owner.current == a.active.Peek() {
+		var next *terminalPane
 		if len(a.tabs) > 0 {
-			next = a.tabs[min(i, len(a.tabs)-1)]
+			next = a.tabs[min(i, len(a.tabs)-1)].current
 		}
 		a.activate(next)
 	}
-	t.term.Close()
+	for address, p := range a.panes {
+		if p.owner == t.owner {
+			delete(a.panes, address)
+			p.term.Close()
+		}
+	}
 	a.changed()
 }
 
@@ -143,6 +295,6 @@ func (a *app) cycle(delta int) {
 	if n == 0 {
 		return
 	}
-	i := slices.Index(a.tabs, a.active.Peek())
-	a.activate(a.tabs[(i+delta+n)%n])
+	i := slices.Index(a.tabs, a.active.Peek().owner)
+	a.activate(a.tabs[(i+delta+n)%n].current)
 }

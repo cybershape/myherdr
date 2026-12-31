@@ -114,7 +114,7 @@ func (a *app) details(item core.Session) string {
 	return strings.Join(lines, "\n")
 }
 
-func (a *app) activity(t *tab) string {
+func (a *app) activity(t *terminalPane) string {
 	st := a.program(t.Session)
 	if st.State != "" {
 		progress := ""

@@ -2,9 +2,11 @@ package desktop
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"myherdr/internal/core/protocol"
@@ -24,6 +26,47 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func fakeReplay(w *protocol.Wire, cols, rows int, line string) {
+	channel := uint32(8)
+	paint := func(id int) {
+		channel++
+		w.Send(0, protocol.Data, fmt.Appendf(nil, `{"id":%d,"result":{"channel":%d,"terminal":{"cols":%d,"rows":%d}}}`, id, channel, cols, rows))
+		var screen strings.Builder
+		screen.WriteString("\x18\x1b[!p\x1b[H\x1b[2J")
+		rest := line
+		for len(rest) > cols {
+			screen.WriteString(rest[:cols] + "\r\n")
+			rest = rest[cols:]
+		}
+		screen.WriteString(rest + "\r\n$ ")
+		w.Send(channel, protocol.Data, []byte(screen.String()))
+	}
+	paint(1)
+	for {
+		ch, kind, p, err := w.Receive()
+		if err != nil {
+			return
+		}
+		switch {
+		case ch == channel && kind == protocol.Resize && len(p) == 4:
+			cols, rows = int(binary.LittleEndian.Uint16(p)), int(binary.LittleEndian.Uint16(p[2:]))
+		case ch == 0 && kind == protocol.Data:
+			var req struct {
+				ID     int
+				Method string
+				Params struct{ Cols, Rows int }
+			}
+			if json.Unmarshal(p, &req) != nil || req.Method != "terminal.attach" || req.Params.Cols != cols || req.Params.Rows != rows {
+				return
+			}
+			paint(req.ID)
+		case ch == channel && kind == protocol.Data:
+			line += string(p)
+			w.Send(ch, kind, p)
+		}
+	}
+}
+
 func fakeCore() {
 	reader := bufio.NewReader(os.Stdin)
 	w := protocol.New(reader, os.Stdout)
@@ -39,9 +82,11 @@ func fakeCore() {
 		var req struct {
 			Method string
 			Params struct {
-				Terminal, On, Name string
-				Cols, Rows         int
-				Keep               bool
+				Terminal, On, Name, Cwd string
+				Argv                    []string
+				Labels                  map[string]string
+				Cols, Rows              int
+				Keep                    bool
 			}
 		}
 		if json.Unmarshal(p, &req) != nil {
@@ -53,6 +98,10 @@ func fakeCore() {
 		case "doc.get":
 			if req.Params.Name != "herdr-app" {
 				return
+			}
+			if doc := os.Getenv("MYHERDR_FAKE_LAYOUT"); doc != "" && req.Params.On == "" {
+				w.Send(0, protocol.Data, []byte(doc))
+				continue
 			}
 			switch req.Params.On {
 			case "":
@@ -76,12 +125,34 @@ func fakeCore() {
 					return
 				}
 			}
+		case "machine.exec":
+			if req.Params.On != "dev" || req.Params.Cwd != "/feature" || len(req.Params.Argv) < 2 {
+				return
+			}
+			var stdout string
+			switch {
+			case req.Params.Argv[1] == "list":
+				stdout = `{"items":[{"branch":"feature","worktree":{"path":"/feature"}}]}`
+			case req.Params.Argv[1] == "switch", req.Params.Argv[1] == "remove":
+			case len(req.Params.Argv) > 2 && req.Params.Argv[2] == "rev-parse":
+				stdout = "/feature\n/repo/.git\nfeature\n"
+			case len(req.Params.Argv) > 2 && req.Params.Argv[2] == "rev-list":
+				stdout = "2\t3\n"
+			default:
+				return
+			}
+			reply, _ := json.Marshal(map[string]any{"result": map[string]any{"code": 0, "stdout": []byte(stdout)}})
+			w.Send(0, protocol.Data, reply)
 		case "terminal.run":
-			if req.Params.On == "dev" && req.Params.Keep {
+			if req.Params.On == "dev" && req.Params.Keep && req.Params.Labels["myherdr.space"] != "" {
 				w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t2","name":"new"}}`))
 			}
 		case "terminal.attach":
 			if req.Params.Cols <= 0 || req.Params.Rows <= 0 {
+				return
+			}
+			if line := os.Getenv("MYHERDR_FAKE_LINE"); line != "" {
+				fakeReplay(w, req.Params.Cols, req.Params.Rows, line)
 				return
 			}
 			w.Send(0, protocol.Data, []byte(`{"result":{"channel":9}}`))

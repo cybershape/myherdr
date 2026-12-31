@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-type Machine struct{ Name, State, Why string }
+type Machine struct {
+	Name, State, Why string
+	Temporary        bool
+}
 
 type ProgramStatus struct {
 	App, State, Kind, Title, Msg string

@@ -81,14 +81,14 @@ func TestWorkspace(t *testing.T) {
 	if !v.HasText("remote") {
 		t.Fatal(v.Texts())
 	}
-	if !v.HasText("本地开发") || !v.HasText("远程服务") || !v.HasText("worker") || !v.HasText("2 台机器    3 个终端") {
+	if !v.HasText("本地开发") || !v.HasText("远程服务") || !v.HasText("worker") || !v.HasText("This computer") {
 		t.Fatal(v.Texts())
 	}
-	wait(func() bool { return v.HasText("工作中 0%") })
+	wait(func() bool { return a.inventory.Terminals[1].Status.State == "working" })
 	if v.HasText("等待授权") {
 		t.Fatal("secondary record replaced main status")
 	}
-	click("本机 / 本地开发")
+	click("Fold 本机 / 本地开发")
 	if v.HasText("shell") || v.HasText("worker") || !v.HasText("remote") {
 		t.Fatal("collapsing a space should only hide its own terminals", v.Texts())
 	}
@@ -97,7 +97,7 @@ func TestWorkspace(t *testing.T) {
 	if v.HasText("worker") {
 		t.Fatal("refresh expanded a collapsed space")
 	}
-	click("本机 / 本地开发")
+	click("Fold 本机 / 本地开发")
 	click("dev")
 	if v.HasText("remote") {
 		t.Fatal("remote tree did not collapse")
@@ -194,7 +194,7 @@ func TestWorkspace(t *testing.T) {
 	if len(a.tabs) != 1 || a.active.Peek().Address != "dev/t1" {
 		t.Fatal("wrong tab after close")
 	}
-	click("在dev新建终端")
+	click("New space here dev")
 	wait(func() bool { return len(a.tabs) == 2 && a.active.Peek().Address == "dev/t2" })
 	v.KeyPress(ui.Cmd, ui.KeyW)
 	if len(a.tabs) != 1 {

@@ -92,7 +92,7 @@ func readEvents(r *channelReader, seq uint64, emit func(Event), watchdog *time.T
 				if change.Record != nil {
 					e.Type, e.Data = "record", *change.Record
 				}
-			case "lost", "finished", "removed":
+			case "lost", "finished", "removed", "doc":
 			default:
 				continue
 			}

@@ -30,7 +30,7 @@ func (c Client) List(ctx context.Context) (Inventory, error) {
 	defer timer.Stop()
 	list.Spaces = make(map[string][]Space)
 	for _, machine := range append([]Machine{{State: "connected"}}, list.Machines...) {
-		if machine.State != "connected" || ctx.Err() != nil {
+		if machine.Temporary || machine.State != "connected" || ctx.Err() != nil {
 			continue
 		}
 		if spaces, err := readSpaces(w, machine.Name); err == nil {
@@ -41,7 +41,17 @@ func (c Client) List(ctx context.Context) (Inventory, error) {
 }
 
 func (c Client) Run(ctx context.Context, host string) (Session, error) {
+	return c.RunIn(ctx, host, "", "")
+}
+
+func (c Client) RunIn(ctx context.Context, host, cwd, space string) (Session, error) {
 	params := map[string]any{"no_parent": true, "wait": false, "keep": true}
+	if cwd != "" {
+		params["cwd"] = cwd
+	}
+	if space != "" {
+		params["labels"] = map[string]string{"myherdr.space": space}
+	}
 	if host != "" {
 		params["on"] = host
 	}

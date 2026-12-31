@@ -88,18 +88,22 @@ func (w *Wire) hello() error {
 	return decodeReply(hello, nil)
 }
 
-func (w *Wire) Request(method string, params any, out any) error {
+func (w *Wire) BeginRequest(method string, params any) (int, error) {
 	if w.requestID == 0 {
 		if err := w.hello(); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	w.requestID++
 	p, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": w.requestID, "method": method, "params": params})
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if err = w.Send(0, Data, p); err != nil {
+	return w.requestID, w.Send(0, Data, p)
+}
+
+func (w *Wire) Request(method string, params any, out any) error {
+	if _, err := w.BeginRequest(method, params); err != nil {
 		return err
 	}
 	ch, kind, p, err := w.Receive()

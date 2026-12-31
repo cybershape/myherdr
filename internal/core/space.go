@@ -2,17 +2,32 @@ package core
 
 import "myherdr/internal/core/protocol"
 
+type SpaceTab struct {
+	ID, Name  string
+	Root      Pane
+	Terminals []string
+}
+
 type Space struct {
+	Tabs             []SpaceTab
 	ID, Name, Folder string
 	Terminals        []string
 }
 
-type pane struct {
-	Content  struct{ Terminal string }
-	Children []pane
+type Pane struct {
+	ID, Type, Active string
+	Hidden           bool
+	Size             struct{ Weight, Px float32 }
+	Min, Max         float32
+	Gap              *float32
+	Content          struct{ Terminal, Mod string }
+	Children         []Pane
 }
 
-func (p pane) terminals(ids []string) []string {
+func (p Pane) terminals(ids []string) []string {
+	if p.Hidden {
+		return ids
+	}
 	if p.Content.Terminal != "" {
 		ids = append(ids, p.Content.Terminal)
 	}
@@ -31,7 +46,10 @@ func readSpaces(w *protocol.Wire, host string) ([]Space, error) {
 		Value struct {
 			Spaces []struct {
 				ID, Name, Folder string
-				Tabs             []struct{ Root pane }
+				Tabs             []struct {
+					ID, Name string
+					Root     Pane
+				}
 			}
 		}
 	}
@@ -45,7 +63,9 @@ func readSpaces(w *protocol.Wire, host string) ([]Space, error) {
 		}
 		space := Space{ID: item.ID, Name: item.Name, Folder: item.Folder}
 		for _, tab := range item.Tabs {
-			space.Terminals = tab.Root.terminals(space.Terminals)
+			ids := tab.Root.terminals(nil)
+			space.Tabs = append(space.Tabs, SpaceTab{ID: tab.ID, Name: tab.Name, Root: tab.Root, Terminals: ids})
+			space.Terminals = append(space.Terminals, ids...)
 		}
 		spaces = append(spaces, space)
 	}

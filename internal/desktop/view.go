@@ -5,7 +5,6 @@ import (
 
 	"myherdr/internal/core"
 
-	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -35,34 +34,41 @@ func action(text, label string, fn func()) {
 
 func (a *app) view() {
 	a.post = ui.Current().Post
+	a.sidebarShortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
 	ui.Shortcut(ui.Cmd, ui.KeyT, func() { a.create(a.currentHost()) })
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeTab(a.active.Peek()) })
 	ui.Shortcut(ui.Cmd, ui.KeyR, a.refresh)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.cycle(-1) })
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.cycle(1) })
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), s.Font(func() string { return a.fonts.Get().UIFamily }), a.uiSize(0), s.Align(s.Stretch)).Children(func() {
-		ui.Column().Style(s.Width(254), s.NoShrink(true), s.Background(panel), s.BorderColor(border), s.BorderWidth(0, 1, 0, 0)).Children(a.sidebar)
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex(background)), s.TextColor(s.Hex(foreground)), a.uiFont(), s.Align(s.Stretch)).Children(func() {
+		ui.Dynamic(func() {
+			if !a.sidebarHidden.Get() {
+				ui.Column().Style(s.Width(243*zoom), s.NoShrink(true), s.Background(chrome), s.Overflow(s.Clip)).Children(a.sidebar)
+			} else {
+				a.sidebarList()
+			}
+		})
 		ui.Column().Style(expand, s.Overflow(s.Clip)).Children(func() {
-			ui.Row().Style(s.Height(46), s.NoShrink(true), s.Align(s.Center), s.Background(panel), s.Padding(0, 8), s.Gap(4)).Children(func() {
+			bar := ui.Current().TitleBar()
+			ui.Row().DragWindow().Style(s.Height(40*zoom), s.NoShrink(true), s.Align(s.Center), s.Background(panel), s.Padding(0, 8), s.Gap(4)).Children(func() {
+				ui.Dynamic(func() {
+					if a.sidebarHidden.Get() {
+						ui.Box().Style(s.Width(bar.Get().Left), s.NoShrink(true))
+						iconButton("sidebar", "Show sidebar", a.toggleSidebar)
+					}
+				})
 				ui.Row().Style(expand, s.Overflow(s.ScrollX), s.Height(s.Fill), s.Align(s.End), s.Gap(3)).Children(func() { ui.Dynamic(a.tabBar) })
 				action("+", "在当前机器新建终端", func() { a.create(a.currentHost()) })
 			})
 			ui.Column().Style(expand, s.Padding(8, 10), s.Overflow(s.Clip)).Children(func() {
-				ui.Dynamic(func() {
-					t := a.active.Get()
-					if t == nil {
-						a.empty()
-						return
-					}
-					a.focused = terminal.View(t.term).Style(s.Width(s.Fill), s.Height(s.Fill))
-					a.focused.Focus()
-				})
+				ui.Dynamic(a.paneView)
 			})
 			ui.Row().Style(s.Height(32), s.NoShrink(true), s.Background(panel), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), a.uiSize(-1), s.TextColor(muted)).Children(func() { ui.Dynamic(a.status) })
 		})
 	})
 	ui.Dialog(a.settingsOpen, a.settingsDialog)
+	ui.Dialog(a.spaceDialogOpen, a.spaceDialog)
 }
 
 func dot(color s.Color) {
@@ -72,7 +78,12 @@ func dot(color s.Color) {
 func (a *app) tabBar() {
 	a.revision.Get()
 	active := a.active.Get()
-	for _, t := range a.tabs {
+	for _, group := range a.tabs {
+		t := group.current
+		title := sessionLabel(t.Session)
+		if group.layout.Name != "" {
+			title = plainText(group.layout.Name)
+		}
 		bg := panel
 		color := muted
 		if active == t {
@@ -87,7 +98,7 @@ func (a *app) tabBar() {
 		row.Children(func() {
 			ui.Row().Style(expand, s.Height(s.Fill), s.Align(s.Center), s.Gap(8), clickable).Label("切换 " + t.Address).Tooltip(a.details(t.Session)).Role(ui.RoleButton).OnClick(func() { a.activate(t) }).Children(func() {
 				dot(color)
-				ui.Text(sessionLabel(t.Session)).Style(single, expand)
+				ui.Text(title).Style(single, expand)
 				ui.Text(t.Address).Style(single, s.MaxWidth(72), a.uiSize(-2), s.TextColor(color))
 			})
 			action("×", "关闭标签 "+t.Address, func() { a.closeTab(t) })

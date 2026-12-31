@@ -2,6 +2,9 @@ package desktop
 
 import (
 	"context"
+	"crypto/rand"
+	"fmt"
+	"time"
 
 	"myherdr/internal/config"
 	"myherdr/internal/core"
@@ -10,27 +13,49 @@ import (
 )
 
 type app struct {
-	fonts                *ui.Signal[config.Fonts]
-	settingsOpen         *ui.Signal[bool]
-	clipboardWrite       bool
-	history              int
-	client               core.Client
-	ctx                  context.Context
-	cancel               context.CancelFunc
-	post                 func(func())
-	inventory            core.Inventory
-	collapsed            map[string]bool
-	foldedSpaces         map[spaceKey]bool
-	tabs                 []*tab
-	active               *ui.Signal[*tab]
-	revision             *ui.Signal[int]
-	refreshing, creating bool
-	watching             bool
-	terminalRevision     uint64
-	attention            map[string]attention
-	windowActive         bool
-	listErr, actionErr   string
-	focused              ui.Element
+	fonts          *ui.Signal[config.Fonts]
+	settingsOpen   *ui.Signal[bool]
+	clipboardWrite bool
+	history        int
+	client         core.Client
+	ctx            context.Context
+	cancel         context.CancelFunc
+	post           func(func())
+	inventory      core.Inventory
+	sidebarRuntime
+	tabs                   []*tab
+	active                 *ui.Signal[*terminalPane]
+	panes                  map[string]*terminalPane
+	layoutRevision         *ui.Signal[int]
+	revision               *ui.Signal[int]
+	refreshing, creating   bool
+	watching, refreshAgain bool
+	terminalRevision       uint64
+	attention              map[string]attention
+	windowActive           bool
+	listErr, actionErr     string
+}
+
+type sidebarRuntime struct {
+	side                                        sidebarState
+	numberTimer                                 *time.Timer
+	persist                                     bool
+	sidebarHidden, showNumbers, spaceDialogOpen *ui.Signal[bool]
+	dialogSpace                                 *sideSpace
+	dialogAction                                string
+	spaceOrder                                  []*sideSpace
+	agentOrder                                  []core.Session
+	lastTab                                     map[spaceKey]string
+	lastSpace                                   spaceKey
+	repos                                       map[location]core.Repository
+	checkedRepos                                map[location]time.Time
+	checkingRepos                               bool
+	busy                                        int
+	guardCancel                                 context.CancelFunc
+	guardTimer                                  *time.Timer
+	scrollTarget                                string
+	unavailable                                 map[string]bool
+	lastGroups                                  map[string][]spaceGroup
 }
 
 func newApp(cfg config.Config) *app {
@@ -45,19 +70,39 @@ func newApp(cfg config.Config) *app {
 		cancel:         cancel,
 		attention:      make(map[string]attention),
 		windowActive:   true,
-		collapsed:      make(map[string]bool),
-		foldedSpaces:   make(map[spaceKey]bool),
-		active:         ui.NewSignal[*tab](nil),
+		sidebarRuntime: sidebarRuntime{
+			side:            newSidebarState(),
+			sidebarHidden:   ui.NewSignal(false),
+			showNumbers:     ui.NewSignal(false),
+			spaceDialogOpen: ui.NewSignal(false),
+			lastTab:         map[spaceKey]string{},
+			repos:           map[location]core.Repository{},
+			checkedRepos:    map[location]time.Time{},
+			unavailable:     map[string]bool{},
+			lastGroups:      map[string][]spaceGroup{},
+		},
+		active:         ui.NewSignal[*terminalPane](nil),
+		panes:          map[string]*terminalPane{},
+		layoutRevision: ui.NewSignal(0),
 		revision:       ui.NewSignal(0),
 	}
 }
 
 func (a *app) shutdown() {
+	if a.numberTimer != nil {
+		a.numberTimer.Stop()
+	}
+	if a.guardTimer != nil {
+		a.guardTimer.Stop()
+	}
+	a.stopGuard()
+	a.saveSidebar()
 	a.cancel()
-	for _, t := range a.tabs {
+	for _, t := range a.panes {
 		t.term.Close()
 	}
 	a.tabs = nil
+	a.panes = nil
 }
 
 func (a *app) changed() { a.revision.Set(a.revision.Peek() + 1) }
@@ -80,17 +125,54 @@ func (a *app) refresh() {
 				a.listErr = err.Error()
 			} else {
 				a.listErr = ""
+				if _, ok := list.Spaces[""]; !ok {
+					list.Spaces[""] = a.inventory.Spaces[""]
+				}
+				for _, m := range list.Machines {
+					_, ok := list.Spaces[m.Name]
+					a.unavailable[m.Name] = m.State == "unreachable" || !ok && m.State == "connected"
+					if !ok {
+						list.Spaces[m.Name] = a.inventory.Spaces[m.Name]
+					}
+				}
 				a.inventory.Machines, a.inventory.Spaces = list.Machines, list.Spaces
 				if revision == a.terminalRevision {
 					a.setTerminals(list.Terminals)
 				}
+				a.syncTabs()
+				a.updateSidebar()
+				if a.persist {
+					a.refreshRepos()
+				}
 			}
 			a.changed()
+			if a.refreshAgain {
+				a.refreshAgain = false
+				a.refresh()
+			}
 		})
 	}()
 }
 
 func (a *app) create(host string) {
+	if t := a.active.Peek(); t != nil && t.Host() == host {
+		for _, w := range a.spaceOrder {
+			for _, p := range w.terminals {
+				if p.Address == t.Address {
+					a.createIn(host, p.Directory(), w.key.id)
+					return
+				}
+			}
+		}
+	}
+	a.createIn(host, "", "")
+}
+func (a *app) newSpace(host, cwd string) {
+	var id [8]byte
+	rand.Read(id[:])
+	a.createIn(host, cwd, fmt.Sprintf("my-%x", id))
+}
+func (a *app) createIn(host, cwd, space string) {
 	if a.creating {
 		return
 	}
@@ -98,7 +180,7 @@ func (a *app) create(host string) {
 	a.actionErr = ""
 	a.changed()
 	go func() {
-		item, err := a.client.Run(a.ctx, host)
+		item, err := a.client.RunIn(a.ctx, host, cwd, space)
 		a.post(func() {
 			if a.ctx.Err() != nil {
 				return
@@ -107,8 +189,10 @@ func (a *app) create(host string) {
 			if err != nil {
 				a.actionErr = err.Error()
 			} else {
-				a.collapsed[host] = false
-				delete(a.foldedSpaces, spaceKey{host: host})
+				delete(a.side.Folded, "machine/"+host)
+				if space != "" {
+					delete(a.side.Closed, spaceKey{host, space}.String())
+				}
 				a.open(item)
 				a.refresh()
 			}

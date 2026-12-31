@@ -15,6 +15,9 @@ type spaceGroup struct {
 	key       spaceKey
 	name      string
 	terminals []core.Session
+	tabs      []core.SpaceTab
+	folder    string
+	named     bool
 }
 
 func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
@@ -29,7 +32,7 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 	var groups []spaceGroup
 	indices := make(map[string]int)
 	for _, space := range inventory.Spaces[host] {
-		group := spaceGroup{key: spaceKey{host, space.ID}, name: space.Name}
+		group := spaceGroup{key: spaceKey{host, space.ID}, name: space.Name, tabs: space.Tabs, folder: space.Folder, named: space.Name != ""}
 		for _, id := range space.Terminals {
 			item, live := byID[id]
 			if live && owners[id] == "" {
@@ -49,6 +52,9 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 		}
 		item := byID[id]
 		owners[id] = strings.TrimSpace(item.Labels["herdr.space"])
+		if owners[id] == "" {
+			owners[id] = item.Labels["myherdr.space"]
+		}
 		if owners[id] == "" && item.Parent != "" {
 			parent := core.Session{Address: item.Parent}
 			if parent.Host() == "" || parent.Host() == host {
@@ -76,19 +82,18 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 	}
 	for i := range groups {
 		group := &groups[i]
+		for _, item := range group.terminals {
+			if dir := item.Directory(); dir != "" {
+				group.folder = dir
+				break
+			}
+		}
 		if group.name != "" {
 			continue
 		}
-		folder := ""
-		if len(group.terminals) > 0 {
-			folder = group.terminals[0].Directory()
-		}
-		if folder == "" && i < len(inventory.Spaces[host]) {
-			folder = inventory.Spaces[host][i].Folder
-		}
 		group.name = group.key.id
-		if folder != "" {
-			group.name = path.Base(strings.ReplaceAll(folder, `\`, "/"))
+		if group.folder != "" {
+			group.name = path.Base(strings.ReplaceAll(group.folder, `\`, "/"))
 		}
 	}
 	if len(ungrouped) > 0 {

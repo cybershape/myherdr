@@ -60,3 +60,53 @@ func TestStream(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamRepaintFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		kind        byte
+		allow       bool
+	}{
+		{"outdated request", `{"id":2,"result":{"channel":10}}`, protocol.Data, true},
+		{"wrong grid", `{"id":3,"result":{"channel":10,"terminal":{"cols":80,"rows":30}}}`, protocol.Data, true},
+		{"refused", `{"id":3,"error":{"message":"offline"}}`, protocol.Data, true},
+		{"closed before paint", `{"id":3,"result":{"channel":10}}`, protocol.Close, true},
+		{"reading scrollback", `{"id":3,"result":{"channel":10}}`, protocol.Data, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var input, output bytes.Buffer
+			server := protocol.New(bufio.NewReader(&output), &input)
+			server.Send(0, protocol.Data, []byte(tc.reply))
+			server.Send(10, tc.kind, []byte("obsolete"))
+			server.Send(9, protocol.Data, []byte("live"))
+			s := Client{}.NewStream(t.Context(), "t1", AttachOptions{CanRepaint: func() bool { return tc.allow }})
+			defer s.Close()
+			s.wire = protocol.New(bufio.NewReader(&input), &output)
+			s.grid = gridSize{120, 30, 8, 16}
+			s.channel = 9
+			s.other = s.receivePaint
+			s.request = 3
+			close(s.ready)
+			var b [16]byte
+			n, err := s.Read(b[:])
+			if err != nil || string(b[:n]) != "live" || s.channel != 9 || s.replacement != 0 {
+				t.Fatalf("read %q on %d, pending %d: %v", b[:n], s.channel, s.replacement, err)
+			}
+			if _, err := s.Write([]byte("key")); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				ch, kind, p, err := server.Receive()
+				if err != nil || ch == 9 && kind == protocol.Close {
+					t.Fatal(ch, kind, err)
+				}
+				if kind == protocol.Data {
+					if ch != 9 || string(p) != "key" {
+						t.Fatal(ch, string(p))
+					}
+					break
+				}
+			}
+		})
+	}
+}

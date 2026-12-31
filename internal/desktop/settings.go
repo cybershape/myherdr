@@ -8,6 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (a *app) uiFont() s.Attr {
+	return s.Of(s.Font(func() string { return a.fonts.Get().UIFamily }), a.uiSize(0))
+}
+
 func (a *app) uiSize(offset float32) s.Attr {
 	return s.FontSize(func() float32 { return max(9, a.fonts.Get().UISize+offset) })
 }
@@ -25,7 +29,7 @@ func (a *app) saveFonts(f config.Fonts) error {
 	prev := a.fonts.Peek()
 	a.fonts.Set(f)
 	if prev.TerminalFamily != f.TerminalFamily || prev.TerminalSize != f.TerminalSize {
-		for _, t := range a.tabs {
+		for _, t := range a.panes {
 			t.term.SetFont(terminalFont(f))
 		}
 	}
