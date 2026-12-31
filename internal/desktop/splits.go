@@ -14,14 +14,8 @@ func (a *app) splitPane(axis string) {
 	if a.creating || a.settingsOpen.Peek() || a.spaceDialogOpen.Peek() {
 		return
 	}
-	var space string
-	for _, g := range groupSpaces(p.Host(), a.inventory) {
-		if slices.ContainsFunc(g.terminals, func(s core.Session) bool { return s.Address == p.Address }) {
-			space = g.key.id
-			break
-		}
-	}
-	a.startTerminal(p.Host(), p.Directory(), space, func(item core.Session) {
+	space, tab := a.terminalPlacement(p.Session)
+	a.startTerminal(p.Host(), p.Directory(), space, tab, func(item core.Session) {
 		if a.find(p.Address) != p || item.Host() != p.Host() {
 			return
 		}
@@ -76,6 +70,10 @@ func (a *app) splitRoot(host, id string) (string, core.Pane) {
 func (a *app) withSplits(host string, spec core.SpaceTab) core.SpaceTab {
 	for _, id := range spec.Terminals {
 		if root, ok := a.side.Splits[paneAddress(host, id)]; ok {
+			duplicate := func(other string) bool { return other != id && containsPane(root, other) }
+			if slices.ContainsFunc(spec.Terminals, duplicate) {
+				spec.Root, _ = prunePane(spec.Root, duplicate)
+			}
 			spec.Root = replaceLeaf(spec.Root, id, root)
 			spec.Terminals = spec.Root.Terminals()
 		}

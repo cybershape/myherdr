@@ -211,21 +211,28 @@ func fakeCore() {
 			reply, _ := json.Marshal(map[string]any{"result": map[string]any{"code": 0, "stdout": []byte(stdout)}})
 			w.Send(0, protocol.Data, reply)
 		case "terminal.run":
+			space, tab := req.Params.Labels["herdr.space"], req.Params.Labels["herdr.tab"]
+			if !req.Params.Keep || space == "" || tab == "" || req.Params.Labels["myherdr.space"] != space {
+				return
+			}
+			address := "t2"
+			if req.Params.On != "" {
+				address = req.Params.On + "/t2"
+			}
 			if os.Getenv("MYHERDR_FAKE_SPLIT") == "1" {
-				if req.Params.On != "dev" || !req.Params.Keep || req.Params.Labels["myherdr.space"] != "s1" {
+				if req.Params.On != "dev" || space != "s1" || tab != "tab" {
 					return
 				}
 				switch req.Params.Cwd {
 				case "/project":
-					w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t2","cwd":"/project","labels":{"myherdr.space":"s1"}}}`))
 				case "/child":
-					w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t3","cwd":"/child","labels":{"myherdr.space":"s1"}}}`))
+					address = "dev/t3"
 				default:
 					return
 				}
-			} else if req.Params.On == "dev" && req.Params.Keep && req.Params.Labels["myherdr.space"] != "" {
-				w.Send(0, protocol.Data, []byte(`{"result":{"address":"dev/t2","name":"new"}}`))
 			}
+			reply, _ := json.Marshal(map[string]any{"result": map[string]any{"address": address, "name": "new", "cwd": req.Params.Cwd, "keep": true, "labels": req.Params.Labels}})
+			w.Send(0, protocol.Data, reply)
 		case "terminal.attach":
 			if req.Params.Cols <= 0 || req.Params.Rows <= 0 {
 				return

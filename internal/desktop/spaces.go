@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"myherdr/internal/core"
@@ -100,4 +101,34 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 		groups = append(groups, spaceGroup{key: spaceKey{host: host}, name: "Ungrouped", terminals: ungrouped})
 	}
 	return groups
+}
+
+func (a *app) terminalPlacement(item core.Session) (string, string) {
+	host := item.Host()
+	anchor, root := a.splitRoot(host, item.ID())
+	for _, space := range a.inventory.Spaces[host] {
+		for _, tab := range space.Tabs {
+			if slices.Contains(tab.Terminals, anchor) || slices.Contains(tab.Terminals, item.ID()) {
+				return space.ID, tab.ID
+			}
+		}
+	}
+	if space := item.Labels["herdr.space"]; space != "" {
+		return space, item.Labels["herdr.tab"]
+	}
+	if len(root.Children) > 0 {
+		for _, other := range a.inventory.Terminals {
+			if other.Host() == host && other.Labels["herdr.tab"] != "" && containsPane(root, other.ID()) {
+				return other.Labels["herdr.space"], other.Labels["herdr.tab"]
+			}
+		}
+	}
+	if item.Parent != "" {
+		for _, group := range groupSpaces(host, a.inventory) {
+			if slices.ContainsFunc(group.terminals, func(p core.Session) bool { return p.Address == item.Address }) {
+				return group.key.id, ""
+			}
+		}
+	}
+	return item.Labels["myherdr.space"], ""
 }

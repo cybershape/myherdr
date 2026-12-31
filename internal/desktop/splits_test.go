@@ -113,6 +113,16 @@ func TestSplitShortcuts(t *testing.T) {
 	if len(a.rowOrder) != 2 || !slices.ContainsFunc(a.rowOrder, func(r *sideTab) bool { return len(r.panes) == 4 && r.contains(last.Address) }) {
 		t.Fatal("split did not stay in the same sidebar row", v.Texts())
 	}
+	adopted := spec
+	adopted.Root = core.Pane{Type: "row", Children: []core.Pane{spec.Root, terminalLeaf("t2"), terminalLeaf("t3")}}
+	adopted.Terminals = adopted.Root.Terminals()
+	a.inventory.Spaces["dev"][0].Tabs[0] = adopted
+	a.syncTabs()
+	v.Frame()
+	if !slices.Equal(last.owner.layout.Root.Terminals(), []string{"t0", "t1", "t2", "t3"}) || bounds("t2") != upper || bounds("t3") != lower {
+		t.Fatal("Herdr adoption duplicated panes or replaced the local split axes")
+	}
+	a.inventory.Spaces["dev"][0].Tabs[0] = spec
 	a.closeTab(last)
 	a.side.Splits = nil
 	a.loadSidebar()

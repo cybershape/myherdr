@@ -2,8 +2,6 @@ package desktop
 
 import (
 	"context"
-	"crypto/rand"
-	"fmt"
 	"time"
 
 	"myherdr/internal/config"
@@ -186,27 +184,21 @@ func (a *app) refresh() {
 
 func (a *app) create(host string) {
 	if t := a.active.Peek(); t != nil && t.Host() == host {
-		for _, w := range a.spaceOrder {
-			for _, p := range w.terminals {
-				if p.Address == t.Address {
-					a.createIn(host, p.Directory(), w.key.id)
-					return
-				}
-			}
-		}
+		space, _ := a.terminalPlacement(t.Session)
+		a.createIn(host, t.Directory(), space)
+		return
 	}
-	a.createIn(host, "", "")
-}
-func (a *app) newSpace(host, cwd string) {
-	var id [8]byte
-	rand.Read(id[:])
-	a.createIn(host, cwd, fmt.Sprintf("my-%x", id))
-}
-func (a *app) createIn(host, cwd, space string) {
-	a.startTerminal(host, cwd, space, a.open)
+	a.newSpace(host, "")
 }
 
-func (a *app) startTerminal(host, cwd, space string, opened func(core.Session)) {
+func (a *app) newSpace(host, cwd string) {
+	a.createIn(host, cwd, "")
+}
+func (a *app) createIn(host, cwd, space string) {
+	a.startTerminal(host, cwd, space, "", a.open)
+}
+
+func (a *app) startTerminal(host, cwd, space, tab string, opened func(core.Session)) {
 	if a.creating {
 		return
 	}
@@ -215,7 +207,7 @@ func (a *app) startTerminal(host, cwd, space string, opened func(core.Session)) 
 	a.changed()
 	client := a.client
 	go func() {
-		item, err := client.RunIn(a.ctx, host, cwd, space)
+		item, err := client.RunInTab(a.ctx, host, cwd, space, tab)
 		a.post(func() {
 			if a.ctx.Err() != nil {
 				return
@@ -225,8 +217,8 @@ func (a *app) startTerminal(host, cwd, space string, opened func(core.Session)) 
 				a.actionErr = err.Error()
 			} else {
 				delete(a.side.Folded, "machine/"+host)
-				if space != "" {
-					delete(a.side.Closed, spaceKey{host, space}.String())
+				if id := item.Labels["herdr.space"]; id != "" {
+					delete(a.side.Closed, spaceKey{host, id}.String())
 				}
 				a.terminalRevision++
 				if !a.finished[item.Address] && item.State != "finished" {

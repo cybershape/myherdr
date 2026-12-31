@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -97,12 +98,30 @@ func (c Client) Run(ctx context.Context, host string) (Session, error) {
 }
 
 func (c Client) RunIn(ctx context.Context, host, cwd, space string) (Session, error) {
-	params := map[string]any{"no_parent": true, "wait": false, "keep": true}
+	return c.RunInTab(ctx, host, cwd, space, "")
+}
+
+func herdrLabels(host, space, tab string) map[string]string {
+	localID := func(id string) string {
+		if host != "" {
+			id = strings.TrimPrefix(id, host+"/")
+		}
+		if id == "" {
+			var value [8]byte
+			rand.Read(value[:])
+			return fmt.Sprintf("my-%x", value)
+		}
+		return id
+	}
+	return map[string]string{"herdr.space": localID(space), "herdr.tab": localID(tab)}
+}
+
+func (c Client) RunInTab(ctx context.Context, host, cwd, space, tab string) (Session, error) {
+	labels := herdrLabels(host, space, tab)
+	labels["myherdr.space"] = labels["herdr.space"]
+	params := map[string]any{"no_parent": true, "wait": false, "keep": true, "labels": labels}
 	if cwd != "" {
 		params["cwd"] = cwd
-	}
-	if space != "" {
-		params["labels"] = map[string]string{"myherdr.space": space}
 	}
 	if host != "" {
 		params["on"] = host
@@ -113,6 +132,9 @@ func (c Client) RunIn(ctx context.Context, host, cwd, space string) (Session, er
 	}
 	if item.Address == "" {
 		return Session{}, errors.New("Core did not return a session address")
+	}
+	if item.Labels == nil {
+		item.Labels = labels
 	}
 	return item, nil
 }
