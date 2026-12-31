@@ -33,6 +33,9 @@ func TestFontSettings(t *testing.T) {
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("增大界面字体")
+	click("界面字重")
+	v.KeyPress(0, ui.KeyDown)
+	v.KeyPress(0, ui.KeyEnter)
 	click("取消")
 	if a.fonts.Peek() != cfg.Fonts {
 		t.Fatal("cancel applied fonts")
@@ -60,9 +63,18 @@ func TestFontSettings(t *testing.T) {
 	choose("界面字体", regular)
 	choose("终端字体", mono)
 	choose("终端回退字体", regular)
+	click("界面字重")
+	v.KeyPress(0, ui.KeyUp)
+	v.KeyPress(0, ui.KeyEnter)
+	click("终端字重")
+	v.KeyPress(0, ui.KeyDown)
+	v.KeyPress(0, ui.KeyEnter)
+	if a.fonts.Peek() != cfg.Fonts {
+		t.Fatal("preview applied settings before save")
+	}
 	click("保存")
 	got, err := config.Load()
-	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.TerminalFallback != regular || got.UISize != 14 || got.TerminalSize != 13 || got.Fonts != a.fonts.Peek() {
+	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.TerminalFallback != regular || got.UISize != 14 || got.TerminalSize != 13 || got.UIWeight != 300 || got.TerminalWeight != 500 || got.Fonts != a.fonts.Peek() {
 		t.Fatal(got, err)
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
@@ -156,6 +168,51 @@ func TestHCSettings(t *testing.T) {
 	got, err = config.Load()
 	if err != nil || got.HC != "" || a.client.HC != "" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestFontWeightsRedrawIndependently(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	defer a.shutdown()
+	conn, peer := net.Pipe()
+	defer peer.Close()
+	term, err := terminal.New(terminal.Options{Conn: conn, Font: terminalFont(cfg.Fonts)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.panes["test"] = &terminalPane{term: term}
+	view := ui.NewTester(func() {
+		ui.Column().Style(a.uiFont()).Children(func() { ui.Text("MyHerdr 0123") })
+	}, 240, 48)
+	defer view.Close()
+	console := ui.NewTester(func() { terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)) }, 320, 80)
+	defer console.Close()
+	term.Feed([]byte("\x1b[?25lMyHerdr 0123"))
+	console.Frame()
+	beforeUI, beforeTerm := view.Image(), console.Image()
+	cfg.UIWeight = 700
+	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	console.Frame()
+	boldUI := view.Image()
+	if bytes.Equal(beforeUI.Pix, boldUI.Pix) || !bytes.Equal(beforeTerm.Pix, console.Image().Pix) {
+		t.Fatal("UI weight should only change UI glyphs")
+	}
+	cfg.TerminalWeight = 700
+	if err := a.saveSettings(cfg.Fonts, cfg.HC); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	console.Frame()
+	if !bytes.Equal(boldUI.Pix, view.Image().Pix) || bytes.Equal(beforeTerm.Pix, console.Image().Pix) {
+		t.Fatal("terminal weight should only change terminal glyphs")
 	}
 }
 

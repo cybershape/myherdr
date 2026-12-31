@@ -19,15 +19,24 @@ const (
 type Fonts struct {
 	UIFamily         string  `json:"ui_font_family"`
 	UISize           float32 `json:"ui_font_size"`
+	UIWeight         int     `json:"ui_font_weight"`
 	TerminalFamily   string  `json:"font_family"`
 	TerminalFallback string  `json:"font_fallback"`
 	TerminalSize     float32 `json:"font_size"`
+	TerminalWeight   int     `json:"font_weight"`
 }
 
-func DefaultFonts() Fonts { return Fonts{UISize: 13, TerminalSize: 14} }
+func DefaultFonts() Fonts {
+	return Fonts{UISize: 13, UIWeight: 400, TerminalSize: 14, TerminalWeight: 400}
+}
+
+func validWeight(weight int) bool {
+	return weight >= 100 && weight <= 900 && weight%100 == 0
+}
 
 func (f Fonts) valid() bool {
-	return f.UISize >= MinUISize && f.UISize <= MaxUISize && f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize
+	return f.UISize >= MinUISize && f.UISize <= MaxUISize && validWeight(f.UIWeight) &&
+		f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize && validWeight(f.TerminalWeight)
 }
 
 type Config struct {
@@ -85,14 +94,14 @@ func Load() (Config, error) {
 		cfg.HC = ""
 	}
 	if !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
-		return cfg, fmt.Errorf("%s 中的 ssh、字号、历史行数或刷新周期无效", path)
+		return cfg, fmt.Errorf("%s 中的 ssh、字号、字重、历史行数或刷新周期无效", path)
 	}
 	return cfg, nil
 }
 
 func SaveSettings(fonts Fonts, hc string) error {
 	if !fonts.valid() {
-		return errors.New("字体大小超出范围")
+		return errors.New("字号或字重无效")
 	}
 	path, err := configPath()
 	if err != nil {
