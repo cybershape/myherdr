@@ -52,6 +52,9 @@ func (a *app) activate(t *terminalPane) {
 }
 
 func (a *app) open(item core.Session) {
+	if a.finished[item.Address] || item.State == "finished" {
+		return
+	}
 	prev := a.find(item.Address)
 	if prev != nil && !prev.disconnected {
 		a.activate(prev)
@@ -148,7 +151,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 				if err := conn.AttachError(); err != nil {
 					t.problem = err.Error()
 				}
-				a.refresh()
+				a.requestRefresh()
 			})
 		},
 	})
@@ -194,6 +197,24 @@ func paneAddress(host, id string) string {
 	return host + "/" + id
 }
 
+func (a *app) forgetFinished() {
+	if len(a.finished) == 0 || a.creating {
+		return
+	}
+	referenced := make(map[string]bool)
+	for host, spaces := range a.inventory.Spaces {
+		for _, space := range spaces {
+			for _, id := range space.Terminals {
+				address := paneAddress(host, id)
+				if a.finished[address] {
+					referenced[address] = true
+				}
+			}
+		}
+	}
+	a.finished = referenced
+}
+
 func (a *app) syncTabs() {
 	if len(a.tabs) == 0 {
 		return
@@ -206,9 +227,13 @@ func (a *app) syncTabs() {
 	used := make(map[string]bool)
 	kept := a.tabs[:0]
 	var next *terminalPane
+	fallback := 0
 	for _, group := range a.tabs {
-		spec := a.layoutFor(group)
 		host := group.current.Host()
+		spec := a.withoutFinished(host, a.layoutFor(group))
+		if group.current == active {
+			fallback = len(kept)
+		}
 		old := group.current
 		var first, selected *terminalPane
 		changed := !reflect.DeepEqual(group.layout.Root, spec.Root)
@@ -259,7 +284,7 @@ func (a *app) syncTabs() {
 	}
 	if active != nil && !used[active.Address] {
 		if next == nil && len(kept) > 0 {
-			next = kept[0].current
+			next = kept[min(fallback, len(kept)-1)].current
 		}
 		a.activate(next)
 	}

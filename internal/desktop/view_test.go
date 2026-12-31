@@ -204,4 +204,15 @@ func TestWorkspace(t *testing.T) {
 	if len(a.tabs) != 0 || !v.HasText("选择左侧会话打开终端") {
 		t.Fatal("empty state")
 	}
+	wait(func() bool { return !a.refreshing })
+	short := core.Session{Address: "t9", State: "live"}
+	a.onEvent(core.Event{Type: "created", Terminal: short.Address, Data: short})
+	a.open(short)
+	pane := a.find(short.Address)
+	wait(func() bool { return strings.Contains(pane.term.Text(), "connected to t9") })
+	pane.term.Send([]byte("drop"))
+	wait(func() bool { return a.find(short.Address) == nil && a.active.Peek() == nil })
+	if len(a.tabs) != 0 || !v.HasText("选择左侧会话打开终端") {
+		t.Fatal("missing exit event left a disconnected tab", v.Texts())
+	}
 }

@@ -38,13 +38,33 @@ func (a *app) watch() {
 	}()
 }
 
-func (a *app) setTerminals(items []core.Session) {
-	items = slices.DeleteFunc(items, func(item core.Session) bool { return item.State == "finished" })
+func (a *app) setLiveList(list core.Inventory) {
+	live := a.setTerminals(list.Terminals)
+	connected := map[string]bool{"": true}
+	for _, m := range list.Machines {
+		connected[m.Name] = m.State == "connected"
+	}
+	for address, p := range a.panes {
+		if !live[address] && connected[p.Host()] && !p.lost && (p.disconnected || p.State == "live") {
+			a.finished[address] = true
+		}
+	}
+}
+
+func (a *app) setTerminals(items []core.Session) map[string]bool {
+	items = slices.DeleteFunc(items, func(item core.Session) bool {
+		if item.State == "finished" {
+			a.finished[item.Address] = true
+			return true
+		}
+		return false
+	})
 	a.inventory.Terminals = items
 	live := make(map[string]bool, len(items))
 	for i := range items {
 		item := &items[i]
 		live[item.Address] = true
+		delete(a.finished, item.Address)
 		a.observe(*item)
 		if t := a.find(item.Address); t != nil {
 			if t.recovered(*item) {
@@ -65,6 +85,7 @@ func (a *app) setTerminals(items []core.Session) {
 			t.Status, t.Records = core.ProgramStatus{}, nil
 		}
 	}
+	return live
 }
 
 func (t *terminalPane) recovered(item core.Session) bool {
@@ -82,20 +103,22 @@ func (a *app) syncSession(item core.Session) {
 
 func (a *app) onEvent(e core.Event) {
 	if e.Type == "doc" {
-		if a.refreshing {
-			a.refreshAgain = true
-		} else {
-			a.refresh()
-		}
+		a.requestRefresh()
 		return
 	}
 	a.terminalRevision++
 	if e.Type == "snapshot" {
-		a.setTerminals(e.Terminals)
+		live := a.setTerminals(e.Terminals)
+		for address, p := range a.panes {
+			if !live[address] && p.Host() == "" && p.disconnected && !p.lost {
+				a.finished[address] = true
+			}
+		}
 	} else {
 		a.updateSession(e.Type, e.Terminal, e.Data)
 	}
-	if e.Type == "snapshot" || e.Type == "created" || e.Type == "record" || e.Type == "restarted" {
+	switch e.Type {
+	case "snapshot", "created", "record", "restarted", "finished", "removed":
 		a.syncTabs()
 	}
 	a.updateSidebar()
@@ -114,9 +137,7 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 			a.inventory.Terminals = slices.Delete(items, i, i+1)
 		}
 		delete(a.attention, address)
-		if t != nil {
-			t.PID, t.Status, t.Records = 0, core.ProgramStatus{}, nil
-		}
+		a.finished[address] = true
 		return
 	}
 	var item core.Session
@@ -126,6 +147,7 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 		item = t.Session
 	}
 	if kind == "created" || kind == "restarted" || kind == "record" {
+		delete(a.finished, address)
 		data.Address = address
 		data.ReportedDir = item.ReportedDir
 		item = data

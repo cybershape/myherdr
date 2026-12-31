@@ -68,6 +68,116 @@ func TestReplayResize(t *testing.T) {
 	}
 }
 
+func TestTerminalExit(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(config.Config{HC: exe, Fonts: config.DefaultFonts()})
+	v := ui.NewTester(a.view, 1100, 680)
+	defer v.Close()
+	defer a.shutdown()
+	pane := func(id string) core.Pane {
+		var p core.Pane
+		p.Content.Terminal = id
+		return p
+	}
+	upper := pane("t2")
+	upper.Size.Px = 130
+	column := core.Pane{Type: "column", Children: []core.Pane{upper, pane("t3")}}
+	root := core.Pane{Type: "row", Children: []core.Pane{pane("t1"), column}}
+	spec := core.SpaceTab{ID: "tab1", Root: root, Terminals: []string{"t1", "t2", "t3"}}
+	a.inventory.Spaces = map[string][]core.Space{"": {{ID: "s1", Tabs: []core.SpaceTab{spec}, Terminals: spec.Terminals}}}
+	items := []core.Session{{Address: "t1"}, {Address: "t2"}, {Address: "t3"}, {Address: "dev/t1"}, {Address: "t4"}}
+	a.setTerminals(slices.Clone(items))
+	a.open(items[3])
+	a.open(items[2])
+	a.open(items[4])
+	a.activate(a.find("t3"))
+	v.Frame()
+	left, _ := v.Find("Pane t1")
+	right, _ := v.Find("Pane t2")
+	if left.H <= right.H || right.H != 130 {
+		t.Fatal(left, right)
+	}
+	sibling := a.find("t2")
+	a.onEvent(core.Event{Type: "finished", Terminal: "t3"})
+	v.Frame()
+	remaining, _ := v.Find("Pane t2")
+	if a.find("t3") != nil || a.find("t2") != sibling || remaining.H != left.H || v.HasText("终端不可用 · t3") {
+		t.Fatal("exit did not collapse the fixed-height split", remaining, v.Texts())
+	}
+	active := a.active.Peek()
+	a.onEvent(core.Event{Type: "removed", Terminal: "t3"})
+	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{items[0], items[1], items[3], items[4]}})
+	v.Frame()
+	if active == nil || active.owner != sibling.owner || active != a.active.Peek() || v.HasText("终端不可用 · t3") {
+		t.Fatal("stale layout or duplicate exit changed focus", v.Texts())
+	}
+	a.onEvent(core.Event{Type: "removed", Terminal: "t1"})
+	v.Frame()
+	full, _ := v.Find("Pane t2")
+	if a.active.Peek() != sibling || a.find("dev/t1") == nil || full.W < left.W+right.W {
+		t.Fatal("survivor did not fill the tab", full, v.Texts())
+	}
+	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{{Address: "t2", State: "finished"}, items[3], items[4]}})
+	v.Frame()
+	if len(a.tabs) != 2 || a.active.Peek() != a.find("t4") || a.find("t2") != nil {
+		t.Fatal("closing the active tab should select its neighbor", v.Texts())
+	}
+	a.onEvent(core.Event{Type: "finished", Terminal: "dev/t1"})
+	if len(a.tabs) != 1 || a.active.Peek() != a.find("t4") {
+		t.Fatal("closing a background tab stole focus")
+	}
+	a.onEvent(core.Event{Type: "finished", Terminal: "t4"})
+	v.Frame()
+	if len(a.tabs) != 0 || len(a.panes) != 0 || a.active.Peek() != nil || !v.HasText("选择左侧会话打开终端") {
+		t.Fatal("last tab did not close", v.Texts())
+	}
+}
+
+func TestTerminalExitWithoutEvent(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(config.Config{HC: exe, Fonts: config.DefaultFonts()})
+	v := ui.NewTester(a.view, 1000, 640)
+	defer v.Close()
+	defer a.shutdown()
+	local := core.Session{Address: "t1", State: "live", Keep: true}
+	remote := core.Session{Address: "dev/t1", State: "live"}
+	a.open(remote)
+	a.open(local)
+	p := a.active.Peek()
+	a.onEvent(core.Event{Type: "lost", Terminal: "t1"})
+	p.disconnected = true
+	a.onEvent(core.Event{Type: "snapshot"})
+	a.setLiveList(core.Inventory{Machines: []core.Machine{{Name: "dev", State: "unreachable"}}})
+	a.syncTabs()
+	if a.find("dev/t1") == nil || a.active.Peek() != p || !p.lost {
+		t.Fatal("lost or offline terminal closed prematurely")
+	}
+	local.PID = 17
+	a.onEvent(core.Event{Type: "restarted", Terminal: "t1", Data: local})
+	resumed := a.find("t1")
+	if resumed == nil || resumed == p || resumed.lost {
+		t.Fatal("lost pane did not recover")
+	}
+	resumed.disconnected = true
+	a.setLiveList(core.Inventory{Terminals: []core.Session{local}, Machines: []core.Machine{{Name: "dev", State: "connected"}}})
+	a.syncTabs()
+	if a.find("dev/t1") != nil || a.active.Peek() != resumed {
+		t.Fatal("connected list did not distinguish a missing terminal from a dropped stream")
+	}
+	a.onEvent(core.Event{Type: "snapshot"})
+	if len(a.tabs) != 0 || a.active.Peek() != nil {
+		t.Fatal("disconnected local pane survived its removal from the snapshot")
+	}
+}
+
 func TestSplitPanes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MYHERDR_FAKE_CORE", "1")

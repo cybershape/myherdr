@@ -1,12 +1,58 @@
 package desktop
 
 import (
+	"slices"
+
 	"myherdr/internal/core"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func (a *app) withoutFinished(host string, spec core.SpaceTab) core.SpaceTab {
+	finished := func(id string) bool { return a.finished[paneAddress(host, id)] }
+	if !slices.ContainsFunc(spec.Terminals, finished) {
+		return spec
+	}
+	spec.Terminals = slices.DeleteFunc(slices.Clone(spec.Terminals), finished)
+	spec.Root, _ = prunePane(spec.Root, finished)
+	return spec
+}
+
+func prunePane(node core.Pane, finished func(string) bool) (core.Pane, bool) {
+	if len(node.Children) == 0 {
+		return node, node.Content.Terminal == "" || !finished(node.Content.Terminal)
+	}
+	children := make([]core.Pane, 0, len(node.Children))
+	removed := false
+	for _, child := range node.Children {
+		if child.Hidden {
+			continue
+		}
+		if kept, ok := prunePane(child, finished); ok {
+			children = append(children, kept)
+		} else {
+			removed = true
+		}
+	}
+	if !removed {
+		if len(children) > 0 {
+			node.Children = children
+		}
+		return node, true
+	}
+	switch len(children) {
+	case 0:
+		return core.Pane{}, false
+	case 1:
+		only := children[0]
+		only.ID, only.Size, only.Min, only.Max = node.ID, node.Size, node.Min, node.Max
+		return only, true
+	}
+	node.Children = children
+	return node, true
+}
 
 func (a *app) paneView() {
 	a.layoutRevision.Get()

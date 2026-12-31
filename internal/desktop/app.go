@@ -26,6 +26,7 @@ type app struct {
 	tabs                 []*tab
 	active               *ui.Signal[*terminalPane]
 	panes                map[string]*terminalPane
+	finished             map[string]bool
 	layoutRevision       *ui.Signal[int]
 	revision             *ui.Signal[int]
 	refreshing, creating bool
@@ -85,6 +86,7 @@ func newApp(cfg config.Config) *app {
 		},
 		active:         ui.NewSignal[*terminalPane](nil),
 		panes:          map[string]*terminalPane{},
+		finished:       map[string]bool{},
 		layoutRevision: ui.NewSignal(0),
 		revision:       ui.NewSignal(0),
 	}
@@ -108,6 +110,14 @@ func (a *app) shutdown() {
 }
 
 func (a *app) changed() { a.revision.Set(a.revision.Peek() + 1) }
+
+func (a *app) requestRefresh() {
+	if a.refreshing {
+		a.refreshAgain = true
+		return
+	}
+	a.refresh()
+}
 
 func (a *app) refresh() {
 	if a.refreshing || a.ctx.Err() != nil {
@@ -140,9 +150,10 @@ func (a *app) refresh() {
 				}
 				a.inventory.Machines, a.inventory.Spaces = list.Machines, list.Spaces
 				if revision == a.terminalRevision {
-					a.setTerminals(list.Terminals)
+					a.setLiveList(list)
 				}
 				a.syncTabs()
+				a.forgetFinished()
 				a.updateSidebar()
 				if a.persist {
 					a.refreshRepos()
@@ -197,8 +208,9 @@ func (a *app) createIn(host, cwd, space string) {
 				if space != "" {
 					delete(a.side.Closed, spaceKey{host, space}.String())
 				}
+				a.terminalRevision++
 				a.open(item)
-				a.refresh()
+				a.requestRefresh()
 			}
 			a.changed()
 		})
