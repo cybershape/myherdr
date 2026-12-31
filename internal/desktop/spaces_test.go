@@ -66,6 +66,39 @@ func TestSpacesWithoutDocument(t *testing.T) {
 	}
 }
 
+func TestNewSpaceDirectory(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, tc := range []struct{ name, host, cwd, want string }{
+		{"local", "", "", home},
+		{"remote", "dev", "", ""},
+		{"explicit", "", "/project", "/project"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newApp(config.Config{HC: os.Args[0]})
+			a.refreshing = true
+			v := ui.NewTester(a.view, 1100, 800)
+			defer v.Close()
+			defer a.shutdown()
+			v.Frame()
+			a.newSpace(tc.host, tc.cwd)
+			deadline := time.Now().Add(8 * time.Second)
+			for a.creating && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+				v.Frame()
+			}
+			p := a.active.Peek()
+			if p == nil {
+				t.Fatal("new space did not open", a.actionErr)
+			}
+			if p.Host() != tc.host || p.Cwd != tc.want {
+				t.Fatalf("got host %q cwd %q, want %q %q", p.Host(), p.Cwd, tc.host, tc.want)
+			}
+		})
+	}
+}
+
 func TestHerdrTerminalLabels(t *testing.T) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
 	client := core.Client{HC: os.Args[0]}

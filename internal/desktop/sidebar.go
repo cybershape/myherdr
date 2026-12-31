@@ -224,11 +224,9 @@ func (a sidebarLayout) section(key, title, glyph string, items []sideMachine, ac
 	}
 	folded := a.side.Folded[key]
 	ui.Column().Style(s.Background(bg), s.MarginTop(4*a.unit), s.Radius(6*a.unit), s.NoShrink(true)).Children(func() {
-		margin := 4 * a.unit
-		if folded {
-			margin = 2 * a.unit
-		}
-		a.sidebarHeader().Style(s.Margin(margin, 0)).Label(title).OnClick(func() { a.fold(key) }).Children(func() {
+		head := a.sidebarHeader().Label(title).OnClick(func() { a.fold(key) })
+		head.Style(s.MarginTop(4*a.unit), s.MarginBottom(4*a.unit))
+		head.Children(func() {
 			a.sideIcon(glyph, 14).Style(s.TextColor(color))
 			ui.Text(strings.ToUpper(title)).Style(single, s.MaxWidth(224))
 			rule := a.rule(sideLine, 1)

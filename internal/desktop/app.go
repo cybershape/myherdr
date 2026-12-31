@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"log"
+	"os"
 	"time"
 
 	"myherdr/internal/config"
@@ -199,6 +200,15 @@ func (a *app) create(host string) {
 }
 
 func (a *app) newSpace(host, cwd string) {
+	if cwd == "" && host == "" && a.client.SSH == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			a.actionErr = err.Error()
+			a.changed()
+			return
+		}
+		cwd = home
+	}
 	a.createIn(host, cwd, "")
 }
 func (a *app) createIn(host, cwd, space string) {

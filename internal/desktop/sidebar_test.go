@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -492,6 +493,36 @@ func TestSidebarTitleGap(t *testing.T) {
 	}
 }
 
+func TestSidebarExpandedSectionSpacing(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	a.side.Folded["idle"], a.side.Folded["away"] = true, true
+	v := ui.NewTesterWith(a.view, 1060, 920, ui.TesterOptions{Dark: true})
+	defer v.Close()
+	for title, machine := range map[string]string{"Idle machines": "builder", "Unreachable machines": "staging"} {
+		if err := v.Click(title); err != nil {
+			t.Fatal(err)
+		}
+		v.Frame()
+		img := v.Image()
+		head, ok := v.Find(title)
+		first, found := v.Find(machine)
+		if !ok || !found {
+			t.Fatalf("missing %s or %s", title, machine)
+		}
+		x, y := int(head.X+head.W/2), int(head.Y)
+		bg := img.RGBAAt(x, y)
+		top := y
+		for top > 0 && img.RGBAAt(x, top-1) == bg {
+			top--
+		}
+		if y-top != 4 || first.Y-head.Y-head.H != 4 {
+			t.Errorf("%s: header margins %d and %g, want 4 each", title, y-top, first.Y-head.Y-head.H)
+		}
+	}
+}
+
 func TestSidebarFoldedSectionCenter(t *testing.T) {
 	a := newApp(config.Config{Fonts: config.DefaultFonts()})
 	defer a.shutdown()
@@ -500,9 +531,10 @@ func TestSidebarFoldedSectionCenter(t *testing.T) {
 	v := ui.NewTesterWith(a.view, 1060, 920, ui.TesterOptions{Dark: true})
 	defer v.Close()
 	img := v.Image()
-	for _, title := range []string{"IDLE MACHINES", "UNREACHABLE MACHINES"} {
-		text, ok := v.Find(title)
-		if !ok {
+	for _, title := range []string{"Idle machines", "Unreachable machines"} {
+		head, found := v.Find(title)
+		text, ok := v.Find(strings.ToUpper(title))
+		if !ok || !found {
 			t.Fatalf("missing %s", title)
 		}
 		x, y := int(text.X)-2, int(text.Y+text.H/2)
@@ -513,6 +545,9 @@ func TestSidebarFoldedSectionCenter(t *testing.T) {
 		}
 		for bottom < img.Bounds().Max.Y && img.RGBAAt(x, bottom) == bg {
 			bottom++
+		}
+		if above, below := int(head.Y)-top, bottom-int(head.Y+head.H); above != 4 || below != 4 {
+			t.Errorf("%s: folded header margins %d and %d, want 4 each", title, above, below)
 		}
 		ink := image.Rectangle{}
 		for row := top; row < bottom; row++ {
