@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"testing"
 
@@ -57,6 +58,82 @@ func TestStream(t *testing.T) {
 			if !bytes.Equal(p, []byte{120, 0, 40, 0}) {
 				t.Fatal(p)
 			}
+		}
+	}
+}
+
+func TestOrderedResize(t *testing.T) {
+	var input, output bytes.Buffer
+	server := protocol.New(bufio.NewReader(&output), &input)
+	const image = "\x1b_Ga=T,f=24,s=1,v=1,i=42;AAAA\x1b\\"
+	const modes = "\x1b[?25;2048;2004h\x1b[?2048$p"
+	server.Send(9, protocol.SizeControl, []byte{80, 0, 24, 0, 1})
+	server.Send(9, protocol.Data, []byte(image))
+	server.Send(8, protocol.SizeControl, []byte{60, 0, 30, 0, 1})
+	server.Send(9, protocol.SizeControl, []byte{44, 1, 40, 0, 0})
+	for i := range len(modes) {
+		server.Send(9, protocol.Data, []byte{modes[i]})
+	}
+	server.Send(9, protocol.Close, nil)
+	var data bytes.Buffer
+	s := Client{}.NewStream(t.Context(), "t1", AttachOptions{
+		Resize:     func(cols, rows int) { fmt.Fprintf(&data, "[%dx%d]", cols, rows) },
+		CanRepaint: func() bool { return true },
+	})
+	defer s.Close()
+	s.wire = protocol.New(bufio.NewReader(&input), &output)
+	s.channel = 9
+	s.resize = s.options.Resize
+	close(s.ready)
+	if err := s.ResizePixels(120, 36, 8, 16); err != nil || s.timer != nil {
+		t.Fatal("unexpected repaint", err)
+	}
+	var buf [3]byte
+	for {
+		n, err := s.Read(buf[:])
+		data.Write(buf[:n])
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := data.String(), "[80x24]"+image+"[300x40]\x1b[?25;0000;2004h\x1b[?2048$p"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	const keys = "\x1b[48;24;80;384;640t"
+	if _, err := io.WriteString(s, keys); err != nil {
+		t.Fatal(err)
+	}
+	ch, kind, p, err := server.Receive()
+	if err != nil || ch != 9 || kind != protocol.Resize || !bytes.Equal(p, []byte{120, 0, 36, 0}) {
+		t.Fatal(ch, kind, p, err)
+	}
+	var credit int
+	for {
+		ch, kind, p, err = server.Receive()
+		if err != nil || ch != 9 {
+			t.Fatal(ch, err)
+		}
+		if kind != protocol.Credit {
+			break
+		}
+		credit += int(binary.LittleEndian.Uint32(p))
+	}
+	if credit != len(image)+len(modes) || kind != protocol.Data || string(p) != keys {
+		t.Fatal(credit, kind, string(p))
+	}
+}
+
+func TestInvalidSizeControl(t *testing.T) {
+	for _, payload := range [][]byte{{80, 0, 24, 0}, {0, 0, 24, 0, 1}, {80, 0, 0, 0, 1}} {
+		var input bytes.Buffer
+		protocol.New(nil, &input).Send(1, protocol.SizeControl, payload)
+		r := channelReader{wire: protocol.New(bufio.NewReader(&input), io.Discard), channel: 1,
+			resize: func(int, int) { t.Fatal("applied invalid size", payload) }}
+		if _, err := r.Read(make([]byte, 1)); err == nil || err == io.EOF {
+			t.Fatal("accepted invalid size", payload)
 		}
 	}
 }

@@ -173,7 +173,7 @@ func (c Client) command(ctx context.Context, args ...string) *exec.Cmd {
 	return exec.CommandContext(ctx, c.HC, args...)
 }
 
-func (c Client) connect(ctx context.Context, method string, params any, out any) (*protocol.Wire, error) {
+func (c Client) open(ctx context.Context) (*protocol.Wire, error) {
 	if c.SSH == "" {
 		path, err := ResolveHC(c.HC)
 		if err != nil {
@@ -206,7 +206,14 @@ func (c Client) connect(ctx context.Context, method string, params any, out any)
 		return nil, err
 	}
 	go func() { <-ctx.Done(); cmd.Wait() }()
-	w := protocol.New(bufio.NewReader(stdout), in)
+	return protocol.Open(bufio.NewReader(stdout), in)
+}
+
+func (c Client) connect(ctx context.Context, method string, params any, out any) (*protocol.Wire, error) {
+	w, err := c.open(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if err = w.Request(method, params, out); err != nil {
 		return nil, fmt.Errorf("%s: %w", method, err)
 	}

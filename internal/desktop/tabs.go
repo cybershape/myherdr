@@ -98,8 +98,9 @@ func (a *app) reattach(prev *terminalPane, item core.Session) {
 func (a *app) attach(item core.Session, group *tab) *terminalPane {
 	item.ReportedDir = ""
 	t := &terminalPane{Session: item, owner: group}
+	post := a.post
 	update := func(fn func()) {
-		a.post(func() {
+		post(func() {
 			if a.ctx.Err() != nil || a.find(t.Address) != t || t.disconnected {
 				return
 			}
@@ -109,6 +110,7 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 	}
 	conn := a.client.NewStream(a.ctx, item.Address, core.AttachOptions{
 		History: a.history,
+		Resize:  func(cols, rows int) { t.term.Resize(cols, rows) },
 		CanRepaint: func() bool {
 			v := t.term.Viewport()
 			return !v.Alt && v.AtBottom && v.Total-v.Rows <= a.history
@@ -125,6 +127,8 @@ func (a *app) attach(item core.Session, group *tab) *terminalPane {
 			},
 			onProgress: func(value string) { update(func() { t.progress = value }) },
 		},
+		ResizeByConn:     true,
+		OnResize:         func(_, _ int) { post(a.changed) },
 		Theme:            alabasterLight,
 		DarkTheme:        darkTerminal,
 		NoClipboardWrite: !a.clipboardWrite,

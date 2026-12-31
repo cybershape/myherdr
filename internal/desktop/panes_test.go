@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"math"
 	"os"
 	"slices"
@@ -15,6 +16,17 @@ import (
 )
 
 func TestReplayResize(t *testing.T) {
+	for _, mode := range []string{"legacy", "ordered", "unsupported relay"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode != "legacy" {
+				t.Setenv("MYHERDR_FAKE_SIZE_CONTROL", mode)
+			}
+			testReplayResize(t, mode == "ordered")
+		})
+	}
+}
+
+func testReplayResize(t *testing.T, ordered bool) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	line := strings.Repeat("0123456789", 7)
@@ -44,9 +56,22 @@ func TestReplayResize(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
+	imageRow := func() int {
+		frame := v.Image()
+		i := bytes.Index(frame.Pix, []byte{255, 0, 255, 255, 255, 0, 255, 255})
+		if i < 0 {
+			return -1
+		}
+		return i / frame.Stride
+	}
 	wait(func() bool { return strings.Contains(term.Text(), "$") })
+	var initialRow int
+	if ordered {
+		wait(func() bool { return imageRow() >= 0 })
+		initialRow = imageRow()
+	}
 	initial, _ := term.Size()
-	if initial >= len(line) || strings.Contains(term.Text(), line) {
+	if initial >= len(line) || !strings.HasPrefix(term.RowText(1), line[initial:]) {
 		t.Fatal("expected a line broken in the first paint")
 	}
 	for _, width := range []float32{850, 1110, 990, 1380} {
@@ -57,10 +82,16 @@ func TestReplayResize(t *testing.T) {
 	wait(func() bool {
 		return strings.HasPrefix(term.RowText(0), line) && strings.HasPrefix(term.RowText(1), "$")
 	})
+	if ordered {
+		wait(func() bool { row := imageRow(); return row >= 0 && row < initialRow })
+	}
 	v.Resize(720, 520)
 	wait(func() bool {
-		return strings.HasPrefix(term.RowText(1), line[initial:]) && !strings.Contains(term.Text(), line)
+		return strings.HasPrefix(term.RowText(1), line[initial:]) && strings.HasPrefix(term.RowText(2), "$")
 	})
+	if ordered {
+		wait(func() bool { return imageRow() == initialRow })
+	}
 	v.Type("after")
 	wait(func() bool { return strings.HasSuffix(term.Text(), "$ after") })
 	if strings.Count(term.Text(), "$") != 1 {

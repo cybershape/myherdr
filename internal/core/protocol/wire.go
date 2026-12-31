@@ -14,9 +14,11 @@ const (
 	Credit
 	Close
 	Resize
+	SizeControl byte = 7
 )
 
 type Wire struct {
+	Features  []string
 	reader    *bufio.Reader
 	writer    io.Writer
 	mu        sync.Mutex
@@ -77,23 +79,24 @@ func decodeReply(p []byte, out any) error {
 	return json.Unmarshal(r.Result, out)
 }
 
-func (w *Wire) hello() error {
+func Open(reader *bufio.Reader, writer io.Writer) (*Wire, error) {
+	w := New(reader, writer)
 	if _, err := io.WriteString(w.writer, `{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}`+"\n"); err != nil {
-		return err
+		return nil, err
 	}
 	hello, err := w.reader.ReadBytes('\n')
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return decodeReply(hello, nil)
+	var result struct{ Features []string }
+	if err := decodeReply(hello, &result); err != nil {
+		return nil, err
+	}
+	w.Features = result.Features
+	return w, nil
 }
 
 func (w *Wire) BeginRequest(method string, params any) (int, error) {
-	if w.requestID == 0 {
-		if err := w.hello(); err != nil {
-			return 0, err
-		}
-	}
 	w.requestID++
 	p, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": w.requestID, "method": method, "params": params})
 	if err != nil {

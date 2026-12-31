@@ -1,11 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +19,7 @@ type AttachOptions struct {
 	History    int
 	Background string
 	Foreground string
+	Resize     func(cols, rows int)
 	CanRepaint func() bool
 }
 
@@ -34,6 +38,8 @@ type Stream struct {
 	timer       *time.Timer
 	request     int
 	replacement uint32
+	partial     []byte
+	overflow    []byte
 }
 
 type gridSize struct{ cols, rows, width, height int }
@@ -43,6 +49,7 @@ type channelReader struct {
 	channel uint32
 	pending []byte
 	prefix  []byte
+	resize  func(cols, rows int)
 	other   func(uint32, byte, []byte) error
 }
 
@@ -73,6 +80,35 @@ func (s *Stream) attachParams() map[string]any {
 	}
 }
 
+func (s *Stream) attach(w *protocol.Wire) error {
+	params := s.attachParams()
+	ordered := s.options.Resize != nil && slices.Contains(w.Features, "size_control")
+	if ordered {
+		params["size_control"] = true
+	}
+	var result struct {
+		Channel     uint32
+		SizeControl bool `json:"size_control"`
+	}
+	if err := w.Request("terminal.attach", params, &result); err != nil {
+		return fmt.Errorf("terminal.attach: %w", err)
+	}
+	if result.Channel == 0 {
+		return errors.New("Core did not assign a terminal channel")
+	}
+	s.wire, s.channel = w, result.Channel
+	if ordered && result.SizeControl {
+		s.resize = s.options.Resize
+	} else {
+		s.paintCols = s.grid.cols
+		s.other = s.receivePaint
+		if s.options.Resize != nil {
+			s.options.Resize(s.grid.cols, s.grid.rows)
+		}
+	}
+	return nil
+}
+
 func (s *Stream) ResizePixels(cols, rows, width, height int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,23 +119,28 @@ func (s *Stream) ResizePixels(cols, rows, width, height int) error {
 		}
 		timeout := time.AfterFunc(15*time.Second, s.cancel)
 		defer timeout.Stop()
-		defer close(s.ready)
-		var result struct{ Channel uint32 }
-		s.wire, s.err = s.client.connect(s.ctx, "terminal.attach", s.attachParams(), &result)
-		s.channel = result.Channel
-		s.paintCols = cols
-		s.other = s.receivePaint
-		if s.err == nil && s.channel == 0 {
-			s.err = errors.New("Core did not assign a terminal channel")
-			s.wire = nil
+		w, err := s.client.open(s.ctx)
+		if err == nil {
+			err = s.attach(w)
+		}
+		s.err = err
+		close(s.ready)
+		if err != nil {
+			s.cancel()
 		}
 		return s.err
+	}
+	if s.resize == nil && s.options.Resize != nil {
+		s.options.Resize(cols, rows)
 	}
 	var size [4]byte
 	binary.LittleEndian.PutUint16(size[:], uint16(cols))
 	binary.LittleEndian.PutUint16(size[2:], uint16(rows))
 	if err := s.wire.Send(s.channel, protocol.Resize, size[:]); err != nil {
 		return err
+	}
+	if s.resize != nil {
+		return nil
 	}
 	s.request = 0
 	if s.timer != nil {
@@ -195,7 +236,73 @@ func (s *Stream) Read(buf []byte) (int, error) {
 	if err := s.wait(); err != nil {
 		return 0, err
 	}
-	return s.channelReader.Read(buf)
+	if len(buf) == 0 {
+		return 0, nil
+	}
+	if s.resize == nil {
+		return s.channelReader.Read(buf)
+	}
+	if len(s.overflow) != 0 {
+		n := copy(buf, s.overflow)
+		s.overflow = s.overflow[n:]
+		return n, nil
+	}
+	for {
+		n, err := s.channelReader.Read(buf)
+		if err != nil || n == 0 {
+			return n, err
+		}
+		data := buf[:n]
+		if len(s.partial) != 0 {
+			data = append(s.partial, data...)
+		}
+		end := suppressSizeReports(data)
+		s.partial = bytes.Clone(data[end:])
+		if end > 0 {
+			n = copy(buf, data[:end])
+			if n < end {
+				s.overflow = data[n:end]
+			}
+			return n, nil
+		}
+	}
+}
+
+func suppressSizeReports(data []byte) int {
+	const maxSequence = 256
+	for start := 0; start < len(data); {
+		offset := bytes.IndexByte(data[start:], '\x1b')
+		if offset < 0 {
+			break
+		}
+		start += offset
+		seq := data[start:]
+		if len(seq) < 3 && bytes.HasPrefix([]byte("\x1b[?"), seq) {
+			return start
+		}
+		if !bytes.HasPrefix(seq, []byte("\x1b[?")) {
+			start++
+			continue
+		}
+		end := 3
+		for end < len(seq) && (seq[end] == ';' || seq[end] >= '0' && seq[end] <= '9') {
+			end++
+		}
+		if end == len(seq) && end < maxSequence {
+			return start
+		}
+		if end < len(seq) && seq[end] == 'h' {
+			for param := range bytes.SplitSeq(seq[3:end], []byte(";")) {
+				if bytes.Equal(bytes.TrimLeft(param, "0"), []byte("2048")) {
+					for i := range param {
+						param[i] = '0'
+					}
+				}
+			}
+		}
+		start += end
+	}
+	return len(data)
 }
 
 func (s *channelReader) Read(buf []byte) (int, error) {
@@ -215,6 +322,18 @@ func (s *channelReader) Read(buf []byte) (int, error) {
 		switch kind {
 		case protocol.Close:
 			return 0, io.EOF
+		case protocol.SizeControl:
+			if s.resize == nil {
+				continue
+			}
+			if len(p) != 5 {
+				return 0, errors.New("invalid Core size control frame")
+			}
+			cols, rows := binary.LittleEndian.Uint16(p), binary.LittleEndian.Uint16(p[2:])
+			if cols == 0 || rows == 0 {
+				return 0, errors.New("invalid Core terminal size")
+			}
+			s.resize(int(cols), int(rows))
 		case protocol.Data:
 			s.pending = p
 		}

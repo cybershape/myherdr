@@ -40,7 +40,10 @@ func TestInvalidResponse(t *testing.T) {
 			if err := server.Send(tc.channel, Data, []byte(tc.reply)); err != nil {
 				t.Fatal(err)
 			}
-			client := New(bufio.NewReader(&input), io.Discard)
+			client, err := Open(bufio.NewReader(&input), io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := client.Request("terminal.list", struct{}{}, nil); err == nil || err.Error() != tc.message {
 				t.Fatalf("got %v, want %s", err, tc.message)
 			}

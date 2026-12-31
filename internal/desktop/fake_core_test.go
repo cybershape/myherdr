@@ -26,10 +26,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func fakeReplay(w *protocol.Wire, cols, rows int, line string) {
+func fakeReplay(w *protocol.Wire, cols, rows int, line string, ordered bool) {
 	channel := uint32(8)
+	size := func() {
+		p := binary.LittleEndian.AppendUint16(nil, uint16(cols))
+		p = binary.LittleEndian.AppendUint16(p, uint16(rows))
+		w.Send(channel, protocol.SizeControl, append(p, 1))
+	}
 	paint := func(id int) {
 		channel++
+		if ordered {
+			w.Send(0, protocol.Data, []byte(`{"id":1,"result":{"channel":9,"size_control":true}}`))
+			size()
+			const magenta = "\x1b_Ga=T,U=1,q=2,f=24,i=42,s=1,v=1,c=1,r=1;/wD/\x1b\\\x1b[38;5;42m\U0010eeee\u0305\u0305\x1b[0m"
+			w.Send(channel, protocol.Data, []byte("\x1b[?2048h"+line+magenta+"\r\n$ "))
+			return
+		}
 		w.Send(0, protocol.Data, fmt.Appendf(nil, `{"id":%d,"result":{"channel":%d,"terminal":{"cols":%d,"rows":%d}}}`, id, channel, cols, rows))
 		var screen strings.Builder
 		screen.WriteString("\x18\x1b[!p\x1b[H\x1b[2J")
@@ -50,7 +62,13 @@ func fakeReplay(w *protocol.Wire, cols, rows int, line string) {
 		switch {
 		case ch == channel && kind == protocol.Resize && len(p) == 4:
 			cols, rows = int(binary.LittleEndian.Uint16(p)), int(binary.LittleEndian.Uint16(p[2:]))
+			if ordered {
+				size()
+			}
 		case ch == 0 && kind == protocol.Data:
+			if ordered {
+				return
+			}
 			var req struct {
 				ID     int
 				Method string
@@ -61,6 +79,10 @@ func fakeReplay(w *protocol.Wire, cols, rows int, line string) {
 			}
 			paint(req.ID)
 		case ch == channel && kind == protocol.Data:
+			if ordered && strings.Contains(string(p), "\x1b[48;") {
+				w.Send(channel, protocol.Data, []byte("duplicate geometry report"))
+				return
+			}
 			line += string(p)
 			w.Send(ch, kind, p)
 		}
@@ -73,7 +95,12 @@ func fakeCore() {
 	if _, err := reader.ReadBytes('\n'); err != nil {
 		return
 	}
-	fmt.Println(`{"result":{}}`)
+	mode := os.Getenv("MYHERDR_FAKE_SIZE_CONTROL")
+	if mode == "" {
+		fmt.Println(`{"result":{}}`)
+	} else {
+		fmt.Println(`{"result":{"features":["size_control"]}}`)
+	}
 	for {
 		_, _, p, err := w.Receive()
 		if err != nil {
@@ -88,6 +115,7 @@ func fakeCore() {
 				Argv                    []string
 				Labels                  map[string]string
 				Cols, Rows              int
+				SizeControl             bool `json:"size_control"`
 				Keep                    bool
 				Display                 struct{ Bg, Fg string }
 			}
@@ -238,7 +266,10 @@ func fakeCore() {
 				return
 			}
 			if line := os.Getenv("MYHERDR_FAKE_LINE"); line != "" {
-				fakeReplay(w, req.Params.Cols, req.Params.Rows, line)
+				if req.Params.SizeControl != (mode != "") {
+					return
+				}
+				fakeReplay(w, req.Params.Cols, req.Params.Rows, line, mode == "ordered")
 				return
 			}
 			w.Send(0, protocol.Data, []byte(`{"result":{"channel":9}}`))
