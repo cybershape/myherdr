@@ -337,7 +337,11 @@ func TestSidebarWorkingSpinners(t *testing.T) {
 			first := v.Image().Pix
 			v.Advance(6 * time.Second)
 			if render != nil {
-				want := ui.NewTesterWith(func() { render(loading.Options{Size: 16, Color: sideBlue, FrameRate: 30}) }, 32, 32, opts)
+				size := float32(16)
+				if spinner == spinnerBlocks || spinner == spinnerWave {
+					size = 14.4
+				}
+				want := ui.NewTesterWith(func() { render(loading.Options{Size: size, Color: sideBlue, FrameRate: 30}) }, 32, 32, opts)
 				defer want.Close()
 				want.Advance(6 * time.Second)
 				if !slices.Equal(v.Image().Pix, want.Image().Pix) {

@@ -283,6 +283,9 @@ func (a sidebarLayout) statusMark(state string, spinner uint8) {
 		return
 	case "working":
 		opts := loading.Options{Size: 16 * a.unit, Color: sideBlue, FrameRate: 30}
+		if spinner == spinnerBlocks || spinner == spinnerWave {
+			opts.Size *= 0.9
+		}
 		switch spinner {
 		case spinnerLoop:
 			mark = a.centerIcon(16).Draw(drawLoop)
