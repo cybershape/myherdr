@@ -41,11 +41,11 @@ func TestAppearanceSettings(t *testing.T) {
 			t.Fatalf("want %s, got %s, saved %s: %v", want, a.theme.Peek(), saved.Theme, err)
 		}
 	}
-	choose("浅色", "取消", mygo.ThemeSystem)
-	choose("深色", "保存", mygo.ThemeDark)
-	choose("跟随系统", "保存", mygo.ThemeSystem)
-	choose("浅色", "保存", mygo.ThemeLight)
-	choose("恢复默认", "保存", mygo.ThemeSystem)
+	choose("Light", "Cancel", mygo.ThemeSystem)
+	choose("Dark", "Save", mygo.ThemeDark)
+	choose("System", "Save", mygo.ThemeSystem)
+	choose("Light", "Save", mygo.ThemeLight)
+	choose("Restore Defaults", "Save", mygo.ThemeSystem)
 }
 
 func TestWindowThemeChange(t *testing.T) {
@@ -110,17 +110,17 @@ func TestFontSettings(t *testing.T) {
 		}
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("增大界面字体")
-	click("界面字重")
+	click("Increase UI font size")
+	click("UI font weight")
 	v.KeyPress(0, ui.KeyDown)
 	v.KeyPress(0, ui.KeyEnter)
-	click("取消")
+	click("Cancel")
 	if a.fonts.Peek() != cfg.Fonts {
 		t.Fatal("cancel applied fonts")
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("增大界面字体")
-	click("减小终端字体")
+	click("Increase UI font size")
+	click("Decrease Terminal font size")
 	var regular, mono string
 	for _, f := range ui.FontFamilies() {
 		if f.Monospaced && mono == "" {
@@ -138,38 +138,80 @@ func TestFontSettings(t *testing.T) {
 		v.Type(name)
 		v.KeyPress(0, ui.KeyEnter)
 	}
-	choose("界面字体", regular)
-	choose("终端字体", mono)
-	choose("终端回退字体", regular)
-	click("界面字重")
-	v.KeyPress(0, ui.KeyUp)
-	v.KeyPress(0, ui.KeyEnter)
-	click("终端字重")
-	v.KeyPress(0, ui.KeyDown)
-	v.KeyPress(0, ui.KeyEnter)
+	choose("UI font", regular)
+	choose("Terminal font", mono)
+	choose("Fallback font", regular)
+	click("UI font weight")
+	click("300 Light")
+	click("Terminal font weight")
+	click("500 Medium")
 	if a.fonts.Peek() != cfg.Fonts {
 		t.Fatal("preview applied settings before save")
 	}
-	click("保存")
+	click("Save")
 	got, err := config.Load()
 	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.TerminalFallback != regular || got.UISize != 14 || got.TerminalSize != 13 || got.UIWeight != 300 || got.TerminalWeight != 500 || got.Fonts != a.fonts.Peek() {
 		t.Fatal(got, err)
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("恢复默认")
-	click("保存")
+	click("Restore Defaults")
+	click("Save")
 	got, err = config.Load()
 	if err != nil || got.Fonts != cfg.Fonts {
 		t.Fatal(got, err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("增大终端字体")
-	click("保存")
+	click("Increase Terminal font size")
+	click("Save")
 	if !a.settingsOpen.Peek() || a.fonts.Peek() != cfg.Fonts {
 		t.Fatal("failed save changed fonts or dismissed dialog")
 	}
-	click("取消")
+	click("Cancel")
+}
+
+func TestCustomFontWeights(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	defer a.shutdown()
+	v := ui.NewTester(a.view, 650, 400)
+	defer v.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := v.Click(label); err != nil {
+			t.Fatal(err, v.Texts())
+		}
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("UI font weight")
+	v.Type("453")
+	click("Terminal font weight")
+	v.Type("625")
+	click("Save")
+	got, err := config.Load()
+	if err != nil || got.UIWeight != 453 || got.TerminalWeight != 625 || got.Fonts != a.fonts.Peek() || a.settingsOpen.Peek() {
+		t.Fatal(got, err, v.Texts())
+	}
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Save")
+	if a.fonts.Peek() != got.Fonts || a.settingsOpen.Peek() {
+		t.Fatal("reopening settings changed custom weights")
+	}
+	for _, value := range []string{"99", "901", "450.5", "450 invalid", ""} {
+		v.KeyPress(ui.Cmd, ui.KeyComma)
+		click("Terminal font weight")
+		v.KeyPress(0, ui.KeyBackspace)
+		v.Type(value)
+		click("Save")
+		if !a.settingsOpen.Peek() || !v.HasText("Enter a whole number") || a.fonts.Peek() != got.Fonts {
+			t.Fatal(value, a.fonts.Peek(), v.Texts())
+		}
+		click("Cancel")
+	}
 }
 
 func TestHCSettings(t *testing.T) {
@@ -202,16 +244,16 @@ func TestHCSettings(t *testing.T) {
 	a.refresh()
 	initial := a.watchCtx
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("hc 路径")
+	click("hc path")
 	v.Type("~/missing")
-	click("保存")
+	click("Save")
 	if !a.settingsOpen.Peek() || initial.Err() != nil || a.client.HC != "" {
 		t.Fatal("invalid path changed connection")
 	}
-	click("自动检测")
-	click("hc 路径")
+	click("Auto-detect")
+	click("hc path")
 	v.Type("~/test hc")
-	click("保存")
+	click("Save")
 	got, err := config.Load()
 	if err != nil || got.HC != "~/test hc" || a.client.HC != got.HC || initial.Err() == nil || a.settingsOpen.Peek() {
 		t.Fatal(got, err, v.Texts())
@@ -235,14 +277,14 @@ func TestHCSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("自动检测")
-	click("取消")
+	click("Auto-detect")
+	click("Cancel")
 	if a.client.HC != got.HC {
 		t.Fatal("cancel changed hc")
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("自动检测")
-	click("保存")
+	click("Auto-detect")
+	click("Save")
 	got, err = config.Load()
 	if err != nil || got.HC != "" || a.client.HC != "" {
 		t.Fatal(got, err)

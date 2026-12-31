@@ -90,7 +90,7 @@ func (s *Stream) ResizePixels(cols, rows, width, height int) error {
 		s.paintCols = cols
 		s.other = s.receivePaint
 		if s.err == nil && s.channel == 0 {
-			s.err = errors.New("Core 未分配终端通道")
+			s.err = errors.New("Core did not assign a terminal channel")
 			s.wire = nil
 		}
 		return s.err

@@ -105,14 +105,14 @@ func TestTerminalExit(t *testing.T) {
 	a.onEvent(core.Event{Type: "finished", Terminal: "t3"})
 	v.Frame()
 	remaining, _ := v.Find("Pane t2")
-	if a.find("t3") != nil || a.find("t2") != sibling || remaining.H != left.H || v.HasText("终端不可用 · t3") {
+	if a.find("t3") != nil || a.find("t2") != sibling || remaining.H != left.H || v.HasText("Terminal unavailable · t3") {
 		t.Fatal("exit did not collapse the fixed-height split", remaining, v.Texts())
 	}
 	active := a.active.Peek()
 	a.onEvent(core.Event{Type: "removed", Terminal: "t3"})
 	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{items[0], items[1], items[3], items[4]}})
 	v.Frame()
-	if active == nil || active.owner != sibling.owner || active != a.active.Peek() || v.HasText("终端不可用 · t3") {
+	if active == nil || active.owner != sibling.owner || active != a.active.Peek() || v.HasText("Terminal unavailable · t3") {
 		t.Fatal("stale layout or duplicate exit changed focus", v.Texts())
 	}
 	a.onEvent(core.Event{Type: "removed", Terminal: "t1"})
@@ -132,7 +132,7 @@ func TestTerminalExit(t *testing.T) {
 	}
 	a.onEvent(core.Event{Type: "finished", Terminal: "t4"})
 	v.Frame()
-	if len(a.tabs) != 0 || len(a.panes) != 0 || a.active.Peek() != nil || !v.HasText("选择左侧会话打开终端") {
+	if len(a.tabs) != 0 || len(a.panes) != 0 || a.active.Peek() != nil || !v.HasText("Select a session to open a terminal") {
 		t.Fatal("last tab did not close", v.Texts())
 	}
 }
@@ -211,7 +211,7 @@ func TestSplitPanes(t *testing.T) {
 	if err := v.Click("t2"); err != nil {
 		t.Fatal(err, v.Texts())
 	}
-	if !v.HasText("终端不可用 · t3") || len(a.tabs) != 1 || len(a.panes) != 2 {
+	if !v.HasText("Terminal unavailable · t3") || len(a.tabs) != 1 || len(a.panes) != 2 {
 		t.Fatal(v.Texts(), len(a.tabs), len(a.panes))
 	}
 	a.onEvent(core.Event{Type: "created", Terminal: "t3", Data: core.Session{Name: "zsh"}})

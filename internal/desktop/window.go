@@ -17,13 +17,13 @@ func Run(cfg config.Config) error {
 		a.loadSidebar()
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},
-			{Label: "终端", Submenu: []*mygo.MenuItem{
-				{Label: "新建终端", Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.create(a.currentHost()) }},
-				{Label: "向右分屏", Accelerator: "CmdOrCtrl+D", Click: func(*mygo.MenuItem, *mygo.Window) { a.splitPane("row") }},
-				{Label: "向下分屏", Accelerator: "CmdOrCtrl+Shift+D", Click: func(*mygo.MenuItem, *mygo.Window) { a.splitPane("column") }},
-				{Label: "关闭标签", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { a.closeTab(a.active.Peek()) }},
-				{Label: "刷新会话", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) { a.refresh() }},
-				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.showSettings() }},
+			{Label: "Terminal", Submenu: []*mygo.MenuItem{
+				{Label: "New Terminal", Accelerator: "CmdOrCtrl+T", Click: func(*mygo.MenuItem, *mygo.Window) { a.create(a.currentHost()) }},
+				{Label: "Split Right", Accelerator: "CmdOrCtrl+D", Click: func(*mygo.MenuItem, *mygo.Window) { a.splitPane("row") }},
+				{Label: "Split Down", Accelerator: "CmdOrCtrl+Shift+D", Click: func(*mygo.MenuItem, *mygo.Window) { a.splitPane("column") }},
+				{Label: "Close Tab", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { a.closeTab(a.active.Peek()) }},
+				{Label: "Refresh Sessions", Accelerator: "CmdOrCtrl+R", Click: func(*mygo.MenuItem, *mygo.Window) { a.refresh() }},
+				{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.showSettings() }},
 			}},
 			{Role: mygo.RoleEditMenu},
 			{Role: mygo.RoleWindowMenu},

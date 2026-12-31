@@ -51,9 +51,9 @@ func (a *app) sidebar() {
 
 func (a sidebarLayout) render() {
 	ui.Row().DragWindow().Style(s.Height(titleBarHeight), s.PaddingRight(10*a.unit), s.NoShrink(true), s.Align(s.Center), s.Gap(2*a.unit), s.Justify(s.End)).ContextMenu(func(m *ui.Menu) {
-		m.Item("恢复隐藏的 Space").Disabled(len(a.side.Closed) == 0).OnClick(func() { clear(a.side.Closed); a.sideChanged() })
-		m.Item("刷新会话").OnClick(a.refresh)
-		m.Item("设置").OnClick(a.showSettings)
+		m.Item("Restore Hidden Spaces").Disabled(len(a.side.Closed) == 0).OnClick(func() { clear(a.side.Closed); a.sideChanged() })
+		m.Item("Refresh Sessions").OnClick(a.refresh)
+		m.Item("Settings").OnClick(a.showSettings)
 	}).Children(func() {
 		ui.Dynamic(func() {
 			a.revision.Get()

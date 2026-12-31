@@ -58,7 +58,7 @@ func (a *app) open(item core.Session) {
 		return
 	}
 	if a.unavailable[item.Host()] {
-		a.actionErr = a.hostName(item.Host()) + " 当前不可用"
+		a.actionErr = a.hostName(item.Host()) + " is unavailable"
 		a.changed()
 		return
 	}

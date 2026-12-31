@@ -33,7 +33,7 @@ func (c Client) Watch(parent context.Context, emit func(Event)) error {
 		return err
 	}
 	if snapshot.Channel == 0 {
-		return errors.New("Core 未分配事件通道")
+		return errors.New("Core did not assign an event channel")
 	}
 	var credit [4]byte
 	binary.LittleEndian.PutUint32(credit[:], 1<<20)

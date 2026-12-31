@@ -153,9 +153,9 @@ func (a *app) renderPane(group *tab, node core.Pane, size s.Attr) {
 	addr := paneAddress(group.current.Host(), node.Content.Terminal)
 	p := a.find(addr)
 	if p == nil || p.owner != group {
-		msg := "终端不可用 · " + addr
+		msg := "Terminal unavailable · " + addr
 		if node.Content.Mod != "" {
-			msg = "暂不支持此面板 · " + plainText(node.Content.Mod)
+			msg = "Unsupported panel · " + plainText(node.Content.Mod)
 		}
 		box.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(panel)).Children(func() { ui.Text(msg).Style(single, s.TextColor(muted)) })
 		return

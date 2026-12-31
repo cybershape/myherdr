@@ -17,7 +17,7 @@ func (a *app) hostName(host string) string {
 	if a.client.SSH != "" {
 		return a.client.SSH
 	}
-	return "本机"
+	return "This computer"
 }
 
 func (a *app) currentHost() string {
@@ -74,7 +74,7 @@ func (a *app) view() {
 			ui.Dynamic(a.terminalAlert)
 		})
 	})
-	split.Collapsed(a.sidebarHidden).Gap(0).Handle(10).Reset(defaultSidebarWidth).Label("侧栏宽度")
+	split.Collapsed(a.sidebarHidden).Gap(0).Handle(10).Reset(defaultSidebarWidth).Label("Sidebar width")
 	split.LimitsFunc(func(room float32) ui.SplitLimits {
 		limit := room * 0.55
 		return ui.SplitLimits{FirstMin: min(200, limit), FirstMax: limit}
@@ -108,9 +108,9 @@ func dot(color s.Color) {
 func (a *app) empty() {
 	ui.Column().Style(expand, s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
 		ui.Text(">_").Style(s.FontSize(34), s.FontWeight(s.Bold), s.TextColor(accent))
-		ui.Text("选择左侧会话打开终端").Style(a.uiSize(3), s.FontWeight(s.Medium))
-		ui.Text("关闭标签后，会话仍在 Core 上运行").Style(s.TextColor(muted))
-		ui.Row().Style(s.Padding(9, 16), s.Radius(7), s.Background(selected), clickable).Label("新建终端").Role(ui.RoleButton).OnClick(func() { a.create("") }).Children(func() { ui.Text("+  在" + a.hostName("") + "新建终端").Style(s.TextColor(accent)) })
+		ui.Text("Select a session to open a terminal").Style(a.uiSize(3), s.FontWeight(s.Medium))
+		ui.Text("Sessions keep running in Core after you close a tab.").Style(s.TextColor(muted))
+		ui.Row().Style(s.Padding(9, 16), s.Radius(7), s.Background(selected), clickable).Label("New Terminal").Role(ui.RoleButton).OnClick(func() { a.create("") }).Children(func() { ui.Text("+  New Terminal · " + a.hostName("")).Style(s.TextColor(accent)) })
 	})
 }
 
@@ -125,13 +125,13 @@ func (a *app) terminalAlert() {
 		if message == "" {
 			message = a.listErr
 		}
-		label = "重新刷新"
+		label = "Retry"
 		handle = func() { a.actionErr = ""; a.refresh(); a.changed() }
 	case t != nil && t.disconnected:
-		message, label = "会话已断开  "+t.problem, "重新连接"
+		message, label = "Session disconnected · "+t.problem, "Reconnect"
 		handle = func() { a.open(t.Session) }
 	case t != nil && t.notice != "":
-		message, label = t.notice, "关闭通知"
+		message, label = t.notice, "Dismiss"
 		handle = func() { t.notice = ""; a.changed() }
 	default:
 		return

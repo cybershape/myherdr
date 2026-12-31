@@ -97,7 +97,7 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 		}
 	}
 	if len(ungrouped) > 0 {
-		groups = append(groups, spaceGroup{key: spaceKey{host: host}, name: "未分组", terminals: ungrouped})
+		groups = append(groups, spaceGroup{key: spaceKey{host: host}, name: "Ungrouped", terminals: ungrouped})
 	}
 	return groups
 }

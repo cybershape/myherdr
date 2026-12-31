@@ -37,7 +37,7 @@ func TestGroupSpaces(t *testing.T) {
 	}{
 		{"服务", []string{"t7", "t2", "t10"}},
 		{"app", []string{"t4", "t3", "t6"}},
-		{"未分组", []string{"t5", "t8", "t9", "t11"}},
+		{"Ungrouped", []string{"t5", "t8", "t9", "t11"}},
 	} {
 		var ids []string
 		for _, item := range groups[i].terminals {
@@ -56,7 +56,7 @@ func TestSpacesWithoutDocument(t *testing.T) {
 		{Address: "t3", Cwd: "~/src/api", Labels: map[string]string{"herdr.space": "s2"}},
 	}}
 	groups := groupSpaces("", inventory)
-	if len(groups) != 3 || groups[0].key.id != "s1" || groups[1].key.id != "s2" || groups[0].name != "api" || groups[2].name != "未分组" {
+	if len(groups) != 3 || groups[0].key.id != "s1" || groups[1].key.id != "s2" || groups[0].name != "api" || groups[2].name != "Ungrouped" {
 		t.Fatal(groups)
 	}
 }

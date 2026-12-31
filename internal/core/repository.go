@@ -45,7 +45,7 @@ func (c *checkout) run(argv ...string) (string, error) {
 		return "", err
 	}
 	if out.Code == nil || *out.Code != 0 || out.Truncated {
-		return "", fmt.Errorf("%s 执行失败 %s", argv[0], strings.TrimSpace(string(out.Stderr)))
+		return "", fmt.Errorf("%s failed: %s", argv[0], strings.TrimSpace(string(out.Stderr)))
 	}
 	return strings.TrimSpace(string(out.Stdout)), nil
 }
@@ -60,7 +60,7 @@ func (c Client) Repository(ctx context.Context, host, cwd string) (Repository, e
 	}
 	parts := strings.Split(strings.ReplaceAll(out, `\`, "/"), "\n")
 	if len(parts) != 3 {
-		return Repository{}, errors.New("无法识别仓库路径")
+		return Repository{}, errors.New("could not determine the repository path")
 	}
 	r := Repository{Root: parts[0], Common: parts[1], Branch: parts[2]}
 	r.Linked = r.Common != path.Join(r.Root, ".git")
@@ -80,24 +80,24 @@ func (c Client) Worktree(ctx context.Context, host string, repo Repository, acti
 	defer cancel()
 	work := checkout{client: c, ctx: ctx, host: host, cwd: repo.Root}
 	if repo.Root == "" || repo.Common == "" {
-		return "", errors.New("缺少仓库信息")
+		return "", errors.New("missing repository information")
 	}
 	if action == "Remove worktree" {
 		if !repo.Linked {
-			return "", errors.New("不能移除主工作树")
+			return "", errors.New("cannot remove the main worktree")
 		}
 		_, err := work.run("wt", "remove", "--no-delete-branch", "--foreground", repo.Root)
 		return "", err
 	}
 	if branch == "" || strings.HasPrefix(branch, "-") || strings.ContainsAny(branch, " \r\n\t") {
-		return "", errors.New("请输入有效分支名称")
+		return "", errors.New("enter a valid branch name")
 	}
 	if action == "New worktree" {
 		if _, err := work.run("wt", "switch", "--create", "--no-cd", branch); err != nil {
 			return "", err
 		}
 	} else if action != "Open worktree" {
-		return "", errors.New("未知操作")
+		return "", errors.New("unknown action")
 	}
 	out, err := work.run("wt", "list", "--minimal", "--format", "json")
 	if err != nil {
@@ -117,5 +117,5 @@ func (c Client) Worktree(ctx context.Context, host string, repo Repository, acti
 			return item.Worktree.Path, nil
 		}
 	}
-	return "", errors.New("未找到该分支的工作树")
+	return "", errors.New("no worktree found for this branch")
 }

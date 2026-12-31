@@ -107,7 +107,7 @@ func (a *app) writeSeen(address string, turn uint64) {
 			}
 			delete(a.seenWrites, address)
 			if err != nil {
-				log.Printf("同步 %s 已读轮次失败：%v", address, err)
+				log.Printf("Failed to sync read status for %s: %v", address, err)
 				if state := a.attention[address]; state.turn == turn && state.pending {
 					state.looked, state.pending = false, false
 					state.unread = state.shared

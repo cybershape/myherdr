@@ -16,7 +16,7 @@ func TestProgressScanner(t *testing.T) {
 	for _, c := range b {
 		p.feed([]byte{c}, func(v string) { got = append(got, v) })
 	}
-	if !slices.Equal(got, []string{"0%", "出错 22%", "进行中", "暂停 90%", ""}) {
+	if !slices.Equal(got, []string{"0%", "Error 22%", "In progress", "Paused 90%", ""}) {
 		t.Fatal(got)
 	}
 }
@@ -27,12 +27,12 @@ func TestAgentStatus(t *testing.T) {
 	a := newApp(config.Config{})
 	defer a.shutdown()
 	a.setTerminals([]core.Session{item})
-	if sessionLabel(item) != "构建 任务" || statusText(a.program(item)) != "工作中 0%" || !strings.Contains(a.details(item), "等待回答") {
+	if sessionLabel(item) != "构建 任务" || statusText(a.program(item)) != "Working 0%" || !strings.Contains(a.details(item), "Waiting for an answer") {
 		t.Fatal(a.details(item))
 	}
 	a.updateSession("status", item.Address, core.Session{Status: core.ProgramStatus{State: "done"}})
 	latest := a.inventory.Terminals[0]
-	if statusText(a.program(latest)) != "已完成" || sessionLabel(latest) != "shell" || len(latest.Records) != 0 {
+	if statusText(a.program(latest)) != "Done" || sessionLabel(latest) != "shell" || len(latest.Records) != 0 {
 		t.Fatal(latest)
 	}
 }

@@ -87,10 +87,10 @@ func (p *progressScanner) finish(emit func(string)) {
 			emit(percent)
 		}
 	case "2":
-		emit(strings.TrimSpace("出错 " + percent))
+		emit(strings.TrimSpace("Error " + percent))
 	case "3":
-		emit("进行中")
+		emit("In progress")
 	case "4":
-		emit(strings.TrimSpace("暂停 " + percent))
+		emit(strings.TrimSpace("Paused " + percent))
 	}
 }

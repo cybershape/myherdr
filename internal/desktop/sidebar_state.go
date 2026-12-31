@@ -62,7 +62,7 @@ func (a *app) loadSidebar() {
 		return
 	}
 	if state.Folded == nil || state.Closed == nil || state.Names == nil || state.Order == nil || state.Colors == nil || state.Times == nil {
-		a.actionErr = "侧栏状态无效"
+		a.actionErr = "Invalid sidebar state"
 		return
 	}
 	a.side = state

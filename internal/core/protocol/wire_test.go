@@ -29,9 +29,9 @@ func TestInvalidResponse(t *testing.T) {
 		channel        uint32
 		reply, message string
 	}{
-		{"channel", 1, `{"result":{}}`, "Core 响应帧无效"},
+		{"channel", 1, `{"result":{}}`, "invalid Core response frame"},
 		{"error", 0, `{"error":{"message":"offline"}}`, "offline"},
-		{"missing result", 0, `{}`, "Core 未返回结果"},
+		{"missing result", 0, `{}`, "Core did not return a result"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var input bytes.Buffer

@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"myherdr/internal/config"
@@ -74,17 +75,28 @@ func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource) er
 	return nil
 }
 
-var weightNames = []string{"100 极细", "200 特细", "300 细体", "400 常规", "500 中等", "600 半粗", "700 粗体", "800 特粗", "900 黑体"}
+var weightNames = []string{"100 Thin", "200 Extra Light", "300 Light", "400 Regular", "500 Medium", "600 Semi Bold", "700 Bold", "800 Extra Bold", "900 Black"}
 
 func weightName(weight int) string {
 	if weight == 0 {
 		weight = 400
 	}
-	return weightNames[weight/100-1]
+	if config.ValidWeight(weight) && weight%100 == 0 {
+		return weightNames[weight/100-1]
+	}
+	return strconv.Itoa(weight)
 }
 
 func fontWeight(choice *ui.Signal[string]) int {
-	return (slices.Index(weightNames, choice.Get()) + 1) * 100
+	value := strings.TrimSpace(choice.Get())
+	if i := slices.Index(weightNames, value); i >= 0 {
+		return (i + 1) * 100
+	}
+	weight, err := strconv.Atoi(value)
+	if err != nil || !config.ValidWeight(weight) {
+		return 0
+	}
+	return weight
 }
 
 type fontPicker struct {
@@ -111,14 +123,20 @@ func (p fontPicker) row(title string, names []string, weight *ui.Signal[string],
 		ui.Text(title).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
 		ui.Combobox(p.choice, append([]string{p.defaultName}, names...)).Label(title).Style(expand)
 		if weight != nil {
-			label := strings.TrimSuffix(title, "字体") + "字重"
-			ui.Select(weight, weightNames).Label(label).Tooltip(label).Style(s.MinWidth(104), s.NoShrink(true))
+			label := title + " weight"
+			input := ui.Autocomplete(weight, weightNames, ui.AutocompleteOptions{OpenOnClick: true})
+			input.Label(label).Tooltip(label+" (100–900)").Style(s.Width(132), s.NoShrink(true))
+			input.OnPress(func(down bool) {
+				if !down {
+					input.SetTextSelection(0, len([]rune(weight.Peek())))
+				}
+			})
 		}
 		if size != nil {
-			n := ui.NumberInput(size, low, high, 1, ui.NumberInputOptions{KeepPrecision: true}).Label(title + "大小")
+			n := ui.NumberInput(size, low, high, 1, ui.NumberInputOptions{KeepPrecision: true}).Label(title + " size")
 			n.Input().Style(s.Width(56))
-			n.Decrease().Label("减小" + title)
-			n.Increase().Label("增大" + title)
+			n.Decrease().Label("Decrease " + title + " size")
+			n.Increase().Label("Increase " + title + " size")
 		}
 	})
 }
@@ -134,9 +152,9 @@ func (a *app) settingsDialog(dialog ui.Element) {
 	appearance := ui.NewSignal(slices.Index(themeSources, a.theme.Peek()))
 	hc := ui.NewSignal(a.client.HC)
 	current := a.fonts.Peek()
-	interfaceFont := newFontPicker(current.UIFamily, "系统默认")
-	consoleFont := newFontPicker(current.TerminalFamily, "默认等宽字体")
-	fallback := newFontPicker(current.TerminalFallback, "系统自动回退")
+	interfaceFont := newFontPicker(current.UIFamily, "System default")
+	consoleFont := newFontPicker(current.TerminalFamily, "Default monospace")
+	fallback := newFontPicker(current.TerminalFallback, "System fallback")
 	uiWeight := ui.NewSignal(weightName(current.UIWeight))
 	terminalWeight := ui.NewSignal(weightName(current.TerminalWeight))
 	uiSize := ui.NewSignal(float64(current.UISize))
@@ -149,47 +167,47 @@ func (a *app) settingsDialog(dialog ui.Element) {
 		}
 	}
 	problem := ui.NewSignal("")
-	dialog.Label("设置").Style(s.Width(588), s.Padding(16), s.Gap(7), s.Background(panel), s.TextColor(foreground), a.uiFont(), s.FontSize(13))
+	dialog.Label("Settings").Style(s.Width(588), s.Padding(16), s.Gap(7), s.Background(panel), s.TextColor(foreground), a.uiFont(), s.FontSize(13))
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		ui.Text("设置").Style(expand, s.FontSize(18), s.FontWeight(s.Semibold))
-		ui.Text("外观").Style(s.TextColor(muted), s.MarginRight(10))
-		ui.Segmented(appearance, "跟随系统", "浅色", "深色").Label("外观")
+		ui.Text("Settings").Style(expand, s.FontSize(18), s.FontWeight(s.Semibold))
+		ui.Text("Appearance").Style(s.TextColor(muted), s.MarginRight(10))
+		ui.Segmented(appearance, "System", "Light", "Dark").Label("Appearance")
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		hint := "hc 留空时先查 ~/.local/bin，再查 PATH"
+		hint := "Leave blank to search ~/.local/bin first, then PATH."
 		if a.client.SSH != "" {
-			hint = "SSH 连接使用远端 hc，本机路径仅对本地连接生效"
+			hint = "SSH uses hc on the remote machine. This path applies only to local connections."
 		}
-		ui.Text("本机 hc").Tooltip(hint).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
+		ui.Text("Local hc").Tooltip(hint).Style(s.Width(84), s.FontWeight(s.Semibold), s.NoShrink(true))
 		detect := func() string {
 			path, err := core.ResolveHC("")
 			if err != nil {
-				return "未找到 hc，请填写可执行文件路径"
+				return "hc not found. Enter the path to the executable."
 			}
-			return "自动检测 · " + path
+			return "Auto-detect · " + path
 		}
 		placeholder := ui.NewSignal(detect())
-		ui.TextInput(hc).Placeholder(placeholder).Label("hc 路径").Tooltip(hint).Style(expand)
-		ui.Button("自动检测").OnClick(func() {
+		ui.TextInput(hc).Placeholder(placeholder).Label("hc path").Tooltip(hint).Style(expand)
+		ui.Button("Auto-detect").OnClick(func() {
 			hc.Set("")
 			problem.Set("")
 			placeholder.Set(detect())
 		})
 	})
-	interfaceFont.row("界面字体", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
-	fontPreview("MyHerdr   本机  /  开发会话   012345", interfaceFont.family, uiWeight, uiSize)
-	consoleFont.row("终端字体", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
-	fallback.row("终端回退字体", all, nil, nil, 0, 0)
-	fontPreview("$ echo '你好 MyHerdr'   0O 1Il {} []   \ue0a0 main \ue0b0", func() string {
+	interfaceFont.row("UI font", all, uiWeight, uiSize, config.MinUISize, config.MaxUISize)
+	fontPreview("MyHerdr Aa 0123", interfaceFont.family, uiWeight, uiSize)
+	consoleFont.row("Terminal font", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
+	fallback.row("Fallback font", all, nil, nil, 0, 0)
+	fontPreview("$ 0O 1Il \ue0a0 main \ue0b0", func() string {
 		return terminalFamily(consoleFont.family(), fallback.family())
 	}, terminalWeight, terminalSize)
 	ui.Dynamic(func() {
 		if msg := problem.Get(); msg != "" {
-			ui.Text("保存失败，"+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
+			ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
 		}
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Button("恢复默认").OnClick(func() {
+		ui.Button("Restore Defaults").OnClick(func() {
 			hc.Set("")
 			problem.Set("")
 			appearance.Set(0)
@@ -203,12 +221,17 @@ func (a *app) settingsDialog(dialog ui.Element) {
 			terminalSize.Set(float64(defaults.TerminalSize))
 		})
 		ui.Box().Style(expand)
-		ui.Button("取消").OnClick(func() { a.settingsOpen.Set(false) })
-		ui.PrimaryButton("保存").Style(s.Background(accent), s.TextColor(background)).OnClick(func() {
+		ui.Button("Cancel").OnClick(func() { a.settingsOpen.Set(false) })
+		ui.PrimaryButton("Save").Style(s.Background(accent), s.TextColor(background)).OnClick(func() {
+			uiValue, terminalValue := fontWeight(uiWeight), fontWeight(terminalWeight)
+			if uiValue == 0 || terminalValue == 0 {
+				problem.Set("Enter a whole number from 100 to 900 for each font weight.")
+				return
+			}
 			err := a.saveSettings(config.Fonts{
-				UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: fontWeight(uiWeight),
+				UIFamily: interfaceFont.family(), UISize: float32(uiSize.Peek()), UIWeight: uiValue,
 				TerminalFamily: consoleFont.family(), TerminalSize: float32(terminalSize.Peek()),
-				TerminalFallback: fallback.family(), TerminalWeight: fontWeight(terminalWeight),
+				TerminalFallback: fallback.family(), TerminalWeight: terminalValue,
 			}, hc.Peek(), themeSources[appearance.Peek()])
 			if err != nil {
 				problem.Set(err.Error())

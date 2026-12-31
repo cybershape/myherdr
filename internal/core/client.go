@@ -69,7 +69,7 @@ func (c Client) RunIn(ctx context.Context, host, cwd, space string) (Session, er
 		return Session{}, err
 	}
 	if item.Address == "" {
-		return Session{}, errors.New("Core 未返回会话地址")
+		return Session{}, errors.New("Core did not return a session address")
 	}
 	return item, nil
 }
@@ -85,7 +85,7 @@ func ResolveHC(value string) (string, error) {
 		if path, err := exec.LookPath("hc"); err == nil {
 			return path, nil
 		}
-		return "", errors.New("未在 ~/.local/bin 或 PATH 中找到 hc，请在设置中指定路径")
+		return "", errors.New("hc was not found in ~/.local/bin or PATH. Set its path in Settings.")
 	}
 	if strings.HasPrefix(value, "~/") {
 		home, err := os.UserHomeDir()
@@ -96,7 +96,7 @@ func ResolveHC(value string) (string, error) {
 	}
 	path, err := exec.LookPath(value)
 	if err != nil {
-		return "", fmt.Errorf("hc 路径不存在或不可执行：%s", value)
+		return "", fmt.Errorf("hc path does not exist or is not executable: %s", value)
 	}
 	return path, nil
 }
@@ -122,11 +122,11 @@ func (c Client) connect(ctx context.Context, method string, params any, out any)
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
 			return nil, errors.New(strings.TrimSpace(string(exit.Stderr)))
 		}
-		return nil, fmt.Errorf("无法连接已有 Core: %w", err)
+		return nil, fmt.Errorf("could not connect to Core: %w", err)
 	}
 	var server struct{ PID int }
 	if json.Unmarshal(status, &server) != nil || server.PID <= 0 {
-		return nil, errors.New("未检测到运行中的 herdr-core")
+		return nil, errors.New("herdr-core is not running")
 	}
 	cmd := c.command(ctx, "connect")
 	in, err := cmd.StdinPipe()

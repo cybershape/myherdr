@@ -21,7 +21,7 @@ func TestWindowZoom(t *testing.T) {
 	check := func(scale float32) {
 		t.Helper()
 		v.Frame()
-		row, ok := v.Find("本机 / myherdr")
+		row, ok := v.Find("This computer / myherdr")
 		if !ok || row.H < 30*scale-1 || row.H > 30*scale+1 {
 			t.Fatalf("sidebar row at %g: %v", scale, row)
 		}
@@ -34,11 +34,11 @@ func TestWindowZoom(t *testing.T) {
 	v.Key(ui.Cmd, ui.KeyMinus)
 	check(1.1)
 	v.Key(ui.Cmd, ui.KeyComma)
-	if err := v.Click("hc 路径"); err != nil {
+	if err := v.Click("hc path"); err != nil {
 		t.Fatal(err)
 	}
 	v.Key(ui.Cmd, ui.Key0)
-	if err := v.Click("取消"); err != nil {
+	if err := v.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
 	check(1)
@@ -52,7 +52,7 @@ func TestWindowZoom(t *testing.T) {
 	check(2)
 	v.Resize(650, 400)
 	v.Frame()
-	if button, ok := v.Find("新建终端"); !ok || button.X+button.W > 650 {
+	if button, ok := v.Find("New Terminal"); !ok || button.X+button.W > 650 {
 		t.Fatalf("zoom pushed new terminal button outside the window: %v", button)
 	}
 	v.Key(ui.Cmd, ui.Key0)
@@ -87,7 +87,7 @@ func TestSidebarNavigation(t *testing.T) {
 		step(mods, ui.KeyBracketRight, "t1")
 		step(mods, ui.KeyBracketLeft, "dev/t1")
 	}
-	if err := v.Click("Fold 本机 / myherdr"); err != nil {
+	if err := v.Click("Fold This computer / myherdr"); err != nil {
 		t.Fatal(err)
 	}
 	step(ui.Cmd|ui.Shift, ui.KeyBracketRight, "t4")
@@ -176,10 +176,10 @@ func TestWorkspace(t *testing.T) {
 		t.Fatal(v.Texts())
 	}
 	wait(func() bool { return a.inventory.Terminals[1].Status.State == "working" })
-	if v.HasText("等待授权") {
+	if v.HasText("Waiting for approval") {
 		t.Fatal("secondary record replaced main status")
 	}
-	click("Fold 本机 / 本地开发")
+	click("Fold This computer / 本地开发")
 	if v.HasText("shell") || v.HasText("worker") || !v.HasText("remote") {
 		t.Fatal("collapsing a space should only hide its own terminals", v.Texts())
 	}
@@ -188,7 +188,7 @@ func TestWorkspace(t *testing.T) {
 	if v.HasText("worker") {
 		t.Fatal("refresh expanded a collapsed space")
 	}
-	click("Fold 本机 / 本地开发")
+	click("Fold This computer / 本地开发")
 	click("dev")
 	if v.HasText("remote") {
 		t.Fatal("remote tree did not collapse")
@@ -203,7 +203,7 @@ func TestWorkspace(t *testing.T) {
 	if !ok || bounds.Y != 8 || bounds.H != 560-16 {
 		t.Fatalf("terminal should occupy the full padded height: %v", bounds)
 	}
-	for _, label := range []string{"切换 t1", "关闭标签 t1", "在当前机器新建终端", "本机/t1"} {
+	for _, label := range []string{"Switch to t1", "Close Tab t1", "New Terminal on Current Machine", "This computer/t1"} {
 		if _, found := v.Find(label); found {
 			t.Fatalf("unexpected terminal chrome: %s", label)
 		}
@@ -213,17 +213,17 @@ func TestWorkspace(t *testing.T) {
 		v.Frame()
 	}
 	status("working")
-	if !strings.Contains(a.details(first.Session), "agent 工作中") || v.HasText("agent 工作中") {
+	if !strings.Contains(a.details(first.Session), "agent Working") || v.HasText("agent Working") {
 		t.Fatal(v.Texts())
 	}
 	a.setWindowActive(false)
 	status("done")
-	if !strings.Contains(a.details(first.Session), "agent 已完成") {
+	if !strings.Contains(a.details(first.Session), "agent Done") {
 		t.Fatal(v.Texts())
 	}
 	a.setWindowActive(true)
 	v.Frame()
-	if !strings.Contains(a.details(first.Session), "agent 空闲") || v.HasText("已完成") {
+	if !strings.Contains(a.details(first.Session), "agent Idle") || v.HasText("Done") {
 		t.Fatal(v.Texts())
 	}
 	status("")
@@ -238,13 +238,13 @@ func TestWorkspace(t *testing.T) {
 	})
 	first.term.Send([]byte("\x1b]9;4;0;\a\x1b]2;测试标题\x1b\\\x1b]9;构建完成\a"))
 	wait(func() bool { return v.HasText("测试标题") && v.HasText("构建完成") && first.progress == "" })
-	click("关闭通知")
+	click("Dismiss")
 	first.term.Send([]byte("\x1b]133;C\a"))
-	wait(func() bool { return strings.Contains(a.details(first.Session), "命令执行中") })
+	wait(func() bool { return strings.Contains(a.details(first.Session), "Command running") })
 	first.term.Send([]byte("\x1b]133;D;7\a\x1b]777;notify;测试;执行失败\x1b\\"))
 	wait(func() bool { return v.HasText("测试 执行失败") })
-	click("关闭通知")
-	wait(func() bool { return strings.Contains(a.details(first.Session), "退出码 7") })
+	click("Dismiss")
+	wait(func() bool { return strings.Contains(a.details(first.Session), "Exit code 7") })
 	a.clipboardWrite = true
 	click("dev/t1")
 	wait(func() bool {
@@ -258,9 +258,9 @@ func TestWorkspace(t *testing.T) {
 	}
 	_, rows := before.term.Size()
 	v.KeyPress(ui.Cmd, ui.KeyComma)
-	click("增大终端字体")
-	click("增大终端字体")
-	click("保存")
+	click("Increase Terminal font size")
+	click("Increase Terminal font size")
+	click("Save")
 	wait(func() bool { _, now := before.term.Size(); return now < rows })
 	if a.active.Peek() != before || a.fonts.Peek().TerminalSize != 16 {
 		t.Fatal("terminal not updated in place")
@@ -270,7 +270,7 @@ func TestWorkspace(t *testing.T) {
 	remote := a.active.Peek()
 	remote.term.Send([]byte("drop"))
 	wait(func() bool { return remote.disconnected })
-	click("重新连接")
+	click("Reconnect")
 	wait(func() bool {
 		return a.active.Peek() != remote && strings.Contains(a.active.Peek().term.Text(), "connected to dev/t1")
 	})
@@ -303,7 +303,7 @@ func TestWorkspace(t *testing.T) {
 		t.Fatal("close shortcut")
 	}
 	v.KeyPress(ui.Cmd, ui.KeyW)
-	if len(a.tabs) != 0 || !v.HasText("选择左侧会话打开终端") {
+	if len(a.tabs) != 0 || !v.HasText("Select a session to open a terminal") {
 		t.Fatal("empty state")
 	}
 	wait(func() bool { return !a.refreshing })
@@ -314,7 +314,7 @@ func TestWorkspace(t *testing.T) {
 	wait(func() bool { return strings.Contains(pane.term.Text(), "connected to t9") })
 	pane.term.Send([]byte("drop"))
 	wait(func() bool { return a.find(short.Address) == nil && a.active.Peek() == nil })
-	if len(a.tabs) != 0 || !v.HasText("选择左侧会话打开终端") {
+	if len(a.tabs) != 0 || !v.HasText("Select a session to open a terminal") {
 		t.Fatal("missing exit event left a disconnected tab", v.Texts())
 	}
 }

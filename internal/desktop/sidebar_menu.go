@@ -78,20 +78,20 @@ func (a *app) spaceDialog(dialog ui.Element) {
 	}
 	switch action {
 	case "Close":
-		ui.Text("关闭本地标签并从侧栏隐藏。Core 终端将继续运行，可在侧栏顶部右键恢复。")
+		ui.Text("This closes local tabs and hides the space. Terminals keep running in Core. Right-click the sidebar header to restore hidden spaces.")
 	case "Remove worktree":
-		ui.Text("将移除以下工作树目录并保留分支，未提交的修改会阻止移除。请先停止使用该目录的进程。\n" + w.repo.Root)
+		ui.Text("This removes the worktree directory below and keeps the branch. Uncommitted changes will block removal. Stop any processes using this directory first.\n" + w.repo.Root)
 	default:
-		title := "分支名称"
+		title := "Branch name"
 		if action == "Rename" {
-			title = "本地名称，留空恢复默认"
+			title = "Local name (leave blank to restore the default)"
 			field.Set(w.name)
 		}
 		ui.Text(title)
 		ui.TextInput(field).OnSubmit(submit).Label(title).Focus()
 	}
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-		ui.Button("取消").OnClick(func() { a.spaceDialogOpen.Set(false) })
+		ui.Button("Cancel").OnClick(func() { a.spaceDialogOpen.Set(false) })
 		ui.Button(action).OnClick(submit)
 	})
 }

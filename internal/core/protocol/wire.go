@@ -48,7 +48,7 @@ func (w *Wire) Receive() (uint32, byte, []byte, error) {
 	}
 	length := binary.LittleEndian.Uint32(header[5:])
 	if length > 32<<20 {
-		return 0, 0, nil, errors.New("Core 数据帧过大")
+		return 0, 0, nil, errors.New("Core data frame is too large")
 	}
 	p := make([]byte, length)
 	_, err := io.ReadFull(w.reader, p)
@@ -69,7 +69,7 @@ func decodeReply(p []byte, out any) error {
 		return errors.New(r.Error.Message)
 	}
 	if len(r.Result) == 0 {
-		return errors.New("Core 未返回结果")
+		return errors.New("Core did not return a result")
 	}
 	if out == nil {
 		return nil
@@ -111,7 +111,7 @@ func (w *Wire) Request(method string, params any, out any) error {
 		return err
 	}
 	if ch != 0 || kind != Data {
-		return errors.New("Core 响应帧无效")
+		return errors.New("invalid Core response frame")
 	}
 	return decodeReply(p, out)
 }

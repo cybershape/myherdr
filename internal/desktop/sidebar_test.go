@@ -85,7 +85,7 @@ func TestSessionTooltip(t *testing.T) {
 	item := &a.inventory.Terminals[0]
 	item.Keep = true
 	item.Records = map[string]core.ProgramStatus{"task/call_123": {App: "maki", State: "done", Title: "测试", Msg: "测试"}}
-	const text = "maki 工作中\n重构左侧栏\n检查交互\n附加任务 maki 已完成 · 测试\n\n目录    /repo\n终端    t1"
+	const text = "maki Working\n重构左侧栏\n检查交互\nSubtask maki Done · 测试\n\nDirectory    /repo\nTerminal    t1"
 	if got := a.details(*item); got != text {
 		t.Fatalf("unexpected tooltip %q", got)
 	}
@@ -134,7 +134,7 @@ func TestSidebarWidth(t *testing.T) {
 	check := func(v *ui.Tester, want float32) {
 		t.Helper()
 		v.Frame()
-		row, ok := v.Find("本机 / myherdr")
+		row, ok := v.Find("This computer / myherdr")
 		if got := row.W + 2*row.X; !ok || got < want-1 || got > want+1 {
 			t.Fatalf("sidebar width %g, want %g", got, want)
 		}
@@ -196,8 +196,8 @@ func TestSidebarSpacing(t *testing.T) {
 		fonts.UISize = size
 		a.fonts.Set(fonts)
 		v.Frame()
-		space, tab, child := bounds("本机 / myherdr"), bounds("t1"), bounds("t6")
-		avatar := bounds("Fold 本机 / myherdr")
+		space, tab, child := bounds("This computer / myherdr"), bounds("t1"), bounds("t6")
+		avatar := bounds("Fold This computer / myherdr")
 		check := func(name string, got, want float32) {
 			t.Helper()
 			if got < want-1 || got > want+1 {
@@ -407,7 +407,7 @@ func TestSidebarTree(t *testing.T) {
 	if v.HasText("feature") || len(a.agentOrder) != 3 {
 		t.Fatal(v.Texts())
 	}
-	click("Fold 本机 / myherdr")
+	click("Fold This computer / myherdr")
 	if v.HasText("air | zsh") || a.agentOrder[0].Address != "t4" {
 		t.Fatal(v.Texts())
 	}
@@ -434,7 +434,7 @@ func TestSidebarTree(t *testing.T) {
 	if _, ok := v.Find("alt+1"); !ok {
 		t.Fatal("missing agent badge")
 	}
-	if err := v.RightClick("本机 / dotfiles"); err != nil {
+	if err := v.RightClick("This computer / dotfiles"); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.ChooseMenuItem("Rename"); err != nil {
@@ -446,8 +446,8 @@ func TestSidebarTree(t *testing.T) {
 	if !v.HasText("config") {
 		t.Fatal(v.Texts())
 	}
-	first, _ := v.Find("本机 / myherdr")
-	second, _ := v.Find("本机 / config")
+	first, _ := v.Find("This computer / myherdr")
+	second, _ := v.Find("This computer / config")
 	v.Drag(first.Center(), second.Center())
 	if !slices.Equal(a.side.Order[""], []string{"s2", "s1", "s3"}) {
 		t.Fatal(a.side.Order)

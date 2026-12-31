@@ -50,7 +50,7 @@ func TestSaveSettings(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"ssh":"dev","font_size":15,"extra":1234567890123456789}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 300, TerminalWeight: 600, TerminalFamily: "Menlo", TerminalFallback: "Songti SC", TerminalSize: 16.5}
+	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 450, TerminalWeight: 625, TerminalFamily: "Menlo", TerminalFallback: "Songti SC", TerminalSize: 16.5}
 	if err := SaveSettings(f, "~/tools/hc", "light"); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestSaveSettings(t *testing.T) {
 	if SaveSettings(f, "", "invalid") == nil {
 		t.Fatal("invalid appearance saved")
 	}
-	for _, invalid := range []int{0, 99, 450, 901} {
+	for _, invalid := range []int{0, 99, 901} {
 		bad := f
 		bad.UIWeight = invalid
 		if SaveSettings(bad, "", "system") == nil {

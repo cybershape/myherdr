@@ -30,13 +30,13 @@ func DefaultFonts() Fonts {
 	return Fonts{UISize: 13, UIWeight: 400, TerminalSize: 14, TerminalWeight: 400}
 }
 
-func validWeight(weight int) bool {
-	return weight >= 100 && weight <= 900 && weight%100 == 0
+func ValidWeight(weight int) bool {
+	return weight >= 100 && weight <= 900
 }
 
 func (f Fonts) valid() bool {
-	return f.UISize >= MinUISize && f.UISize <= MaxUISize && validWeight(f.UIWeight) &&
-		f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize && validWeight(f.TerminalWeight)
+	return f.UISize >= MinUISize && f.UISize <= MaxUISize && ValidWeight(f.UIWeight) &&
+		f.TerminalSize >= MinTerminalSize && f.TerminalSize <= MaxTerminalSize && ValidWeight(f.TerminalWeight)
 }
 
 func validTheme(theme string) bool {
@@ -96,23 +96,23 @@ func Load() (Config, error) {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
 	if !validTheme(cfg.Theme) {
-		return cfg, fmt.Errorf("%s 中的 theme 必须为 system、light 或 dark", path)
+		return cfg, fmt.Errorf("theme in %s must be system, light, or dark", path)
 	}
 	if cfg.HC == "hc" {
 		cfg.HC = ""
 	}
 	if !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
-		return cfg, fmt.Errorf("%s 中的 ssh、字号、字重、历史行数或刷新周期无效", path)
+		return cfg, fmt.Errorf("invalid SSH target, font size, font weight, history limit, or refresh interval in %s", path)
 	}
 	return cfg, nil
 }
 
 func SaveSettings(fonts Fonts, hc, theme string) error {
 	if !validTheme(theme) {
-		return errors.New("外观设置无效")
+		return errors.New("invalid appearance setting")
 	}
 	if !fonts.valid() {
-		return errors.New("字号或字重无效")
+		return errors.New("invalid font size or weight")
 	}
 	path, err := configPath()
 	if err != nil {
@@ -127,7 +127,7 @@ func SaveSettings(fonts Fonts, hc, theme string) error {
 		return err
 	}
 	if fields == nil {
-		return errors.New("配置文件应为 JSON 对象")
+		return errors.New("configuration must be a JSON object")
 	}
 	patch, err := json.Marshal(struct {
 		Fonts
