@@ -270,7 +270,14 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	if !on && (child || t.agents != 1 || t.state == "idle") {
 		color = sideIdle
 	}
-	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).Tooltip(a.details(p)).OnClick(func() { a.openRow(t) })
+	row := a.treeRow(len(lines), tabHeight).Style(s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).OnClick(func() { a.openRow(t) })
+	details := a.details(p)
+	ui.TooltipBase(row, details, func(tip ui.Element) {
+		tip.Style(a.uiFont(), s.MaxWidth(360*a.unit), s.Padding(8*a.unit, 10*a.unit), s.Radius(6*a.unit),
+			s.Background(s.Palette.Inverse), s.TextColor(s.Palette.InverseText),
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}))
+		ui.Text(details)
+	})
 	if len(t.panes) > 1 {
 		row.ContextMenu(func(m *ui.Menu) {
 			for _, pane := range t.panes {

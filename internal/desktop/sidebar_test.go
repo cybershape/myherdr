@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"math"
 	"os"
 	"slices"
 	"testing"
@@ -69,6 +70,49 @@ func TestSidebarUIFont(t *testing.T) {
 			}
 		}
 		ref.Close()
+	}
+}
+
+func TestSessionTooltip(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(cfg)
+	defer a.shutdown()
+	sidebarFixture(a)
+	item := &a.inventory.Terminals[0]
+	item.Keep = true
+	item.Records = map[string]core.ProgramStatus{"task/call_123": {App: "maki", State: "done", Title: "测试", Msg: "测试"}}
+	const text = "maki 工作中\n重构左侧栏\n检查交互\n附加任务 maki 已完成 · 测试\n\n目录    /repo\n终端    t1"
+	if got := a.details(*item); got != text {
+		t.Fatalf("unexpected tooltip %q", got)
+	}
+	v := ui.NewTester(a.view, 1060, 920)
+	defer v.Close()
+	custom := cfg.Fonts
+	custom.UIFamily, custom.UISize, custom.UIWeight = "monospace", 17, 700
+	for _, fonts := range []config.Fonts{cfg.Fonts, custom, cfg.Fonts} {
+		v.MoveTo(ui.Point{X: 800, Y: 600})
+		if err := a.saveSettings(fonts, cfg.HC, "system"); err != nil {
+			t.Fatal(err)
+		}
+		v.Frame()
+		if err := v.Hover("t1"); err != nil {
+			t.Fatal(err)
+		}
+		v.Advance(time.Second)
+		v.Frame()
+		ref := ui.NewTester(func() {
+			ui.Column().Style(s.Align(s.Start), s.Font(fonts.UIFamily), s.FontSize(fonts.UISize), s.FontWeight(s.Weight(fonts.UIWeight))).Children(func() { ui.Text(text) })
+		}, 304, 400)
+		got, ok := v.Find(text)
+		want, found := ref.Find(text)
+		ref.Close()
+		if !ok || !found || math.Abs(float64(got.W-want.W)) > 0.01 || math.Abs(float64(got.H-want.H)) > 0.01 {
+			t.Fatalf("tooltip %v, expected %v for %+v", got, want, fonts)
+		}
 	}
 }
 
