@@ -40,12 +40,16 @@ func TestAppearanceLayout(t *testing.T) {
 		t.Fatal("missing theme label")
 	}
 	previous := theme
-	for _, label := range []string{"Light theme", "Dark theme", "UI font", "Terminal font", "Fallback font", "Smoothing"} {
+	for _, label := range []string{"Light theme", "Dark theme", "UI font", "Terminal font", "Fallback font", "Font features", "Smoothing"} {
 		r, found := v.Find(label)
 		if !found || r.X != theme.X || r.H != theme.H || r.Y < previous.Y+previous.H {
 			t.Fatalf("expected aligned single-line label for %s, got %v (theme %v)", label, r, theme)
 		}
 		previous = r
+	}
+	save, ok := v.Find("Save")
+	if !ok || previous.Y+previous.H > save.Y {
+		t.Fatalf("smoothing %v overlaps settings footer %v", previous, save)
 	}
 }
 
@@ -313,6 +317,17 @@ func TestFontSettings(t *testing.T) {
 	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("Appearance")
+	click("Terminal font features")
+	v.Type("bad")
+	click("Save")
+	if !a.settingsOpen.Peek() || !v.HasText("comma-separated font features") || a.fonts.Peek() != cfg.Fonts {
+		t.Fatal("invalid features accepted", v.Texts())
+	}
+	click("Cancel")
+	v.KeyPress(ui.Cmd, ui.KeyComma)
+	click("Appearance")
+	click("Terminal font features")
+	v.Type("-liga")
 	click("Increase UI font size")
 	click("UI font weight")
 	v.KeyPress(0, ui.KeyDown)
@@ -349,6 +364,9 @@ func TestFontSettings(t *testing.T) {
 	click("300 Light")
 	click("Terminal font weight")
 	click("500 Medium")
+	click("Terminal font features")
+	const features = "+ss01, -calt, cv05=2"
+	v.Type(features)
 	if a.fonts.Peek() != cfg.Fonts {
 		t.Fatal("preview applied settings before save")
 	}
@@ -357,12 +375,18 @@ func TestFontSettings(t *testing.T) {
 	if err != nil || got.UIFamily != regular || got.TerminalFamily != mono || got.TerminalFallback != regular || got.UISize != 14 || got.TerminalSize != 13 || got.UIWeight != 300 || got.TerminalWeight != 500 || got.Fonts != a.fonts.Peek() {
 		t.Fatal(got, err)
 	}
+	if got.TerminalFeatures != features || !slices.Equal(terminalFont(got.Fonts).Features, []string{"ss01", "calt=0", "cv05=2"}) {
+		t.Fatal("incorrect font features", got.TerminalFeatures)
+	}
 	v.KeyPress(ui.Cmd, ui.KeyComma)
 	click("Appearance")
+	if !v.HasText(features) {
+		t.Fatal("missing saved font features", v.Texts())
+	}
 	click("Restore Defaults")
 	click("Save")
 	got, err = config.Load()
-	if err != nil || got.Fonts != cfg.Fonts {
+	if err != nil || got.Fonts != cfg.Fonts || len(terminalFont(got.Fonts).Features) != 0 {
 		t.Fatal(got, err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -608,6 +632,68 @@ func TestFontsRedrawIndependently(t *testing.T) {
 	view.Frame()
 	if bytes.Equal(thin.Pix, console.Image().Pix) || !bytes.Equal(boldUI.Pix, view.Image().Pix) {
 		t.Fatal("smoothing should only change terminal glyphs")
+	}
+}
+
+func TestTerminalFeatureRedraw(t *testing.T) {
+	if !slices.ContainsFunc(ui.FontFamilies(), func(f ui.FontFamily) bool { return f.Name == "Hiragino Sans" }) {
+		t.Skip("requires Hiragino Sans")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.TerminalFamily = "Hiragino Sans"
+	a := newApp(cfg)
+	defer a.shutdown()
+	conn, peer := net.Pipe()
+	defer peer.Close()
+	term, err := terminal.New(terminal.Options{Conn: conn, Font: terminalFont(cfg.Fonts)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.panes["test"] = &terminalPane{term: term}
+	v := ui.NewTester(func() { terminal.View(term).Style(s.Width(s.Fill), s.Height(s.Fill)) }, 320, 80)
+	defer v.Close()
+	term.Feed([]byte("\x1b[?25l0123 ABC"))
+	v.Frame()
+	before := v.Image()
+	settings := ui.NewTester(a.view, 650, 400)
+	defer settings.Close()
+	settings.KeyPress(ui.Cmd, ui.KeyComma)
+	for _, label := range []string{"Appearance", "Terminal font features"} {
+		if err := settings.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := func(label string) []byte {
+		r, ok := settings.Find(label)
+		if !ok {
+			t.Fatal("missing preview", label)
+		}
+		img := settings.Image()
+		var pixels []byte
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			pixels = append(pixels, img.Pix[img.PixOffset(int(r.X), y):img.PixOffset(int(r.X+r.W), y)]...)
+		}
+		return pixels
+	}
+	light, dark := preview("Light theme preview"), preview("Dark theme preview")
+	settings.Type("+fwid")
+	if bytes.Equal(light, preview("Light theme preview")) || bytes.Equal(dark, preview("Dark theme preview")) {
+		t.Fatal("full-width forms did not update both previews")
+	}
+	v.Frame()
+	if !bytes.Equal(before.Pix, v.Image().Pix) {
+		t.Fatal("preview changed the terminal before saving")
+	}
+	if err := settings.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	v.Frame()
+	if bytes.Equal(before.Pix, v.Image().Pix) {
+		t.Fatal("full-width forms did not redraw terminal glyphs")
 	}
 }
 

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,6 +42,21 @@ func TestConfigIsolation(t *testing.T) {
 	}
 }
 
+func TestFontFeatures(t *testing.T) {
+	got, err := ParseFontFeatures(" ss01, +zero, -liga, calt=0, cv05 = 2 ")
+	if err != nil || !slices.Equal(got, []string{"ss01", "zero", "liga=0", "calt=0", "cv05=2"}) {
+		t.Fatal(got, err)
+	}
+	if got, err := ParseFontFeatures("  "); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	for _, input := range []string{"abc", "abcde", "liga,", "-liga=1", "cv01=", "liga=on", "cv01=-1", "cv01=4294967296"} {
+		if _, err := ParseFontFeatures(input); err == nil {
+			t.Errorf("accepted invalid font features %q", input)
+		}
+	}
+}
+
 func TestSaveSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if _, err := Load(); err != nil {
@@ -54,7 +70,7 @@ func TestSaveSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	themes := TerminalTheme{Light: "My Day", Dark: "My Night"}
-	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 450, TerminalWeight: 625, TerminalFamily: "Menlo", TerminalFallback: "Songti SC", TerminalSize: 16.5}
+	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 450, TerminalWeight: 625, TerminalFamily: "Menlo", TerminalFeatures: "ss01, -liga", TerminalFallback: "Songti SC", TerminalSize: 16.5}
 	if err := SaveSettings(f, "~/tools/hc", "light", themes, true); err != nil {
 		t.Fatal(err)
 	}

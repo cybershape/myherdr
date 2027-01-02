@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -24,6 +26,7 @@ type Fonts struct {
 	TerminalFallback    string  `json:"font_fallback"`
 	TerminalSize        float32 `json:"font_size"`
 	TerminalWeight      int     `json:"font_weight"`
+	TerminalFeatures    string  `json:"font_features"`
 	TerminalAntialiased bool    `json:"font_antialiased"`
 	TerminalThicken     bool    `json:"font_thicken"`
 }
@@ -34,6 +37,37 @@ func DefaultFonts() Fonts {
 
 func ValidWeight(weight int) bool {
 	return weight >= 100 && weight <= 900
+}
+
+var featureTag = regexp.MustCompile(`^[a-zA-Z0-9]{4}$`)
+var ErrFontFeatures = errors.New("Use comma-separated font features like ss01, -calt, cv05=2.")
+
+func ParseFontFeatures(value string) ([]string, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	var features []string
+	for item := range strings.SplitSeq(value, ",") {
+		tag, setting, assigned := strings.Cut(strings.TrimSpace(item), "=")
+		if assigned {
+			tag, setting = strings.TrimSpace(tag), strings.TrimSpace(setting)
+			if _, err := strconv.ParseUint(setting, 10, 32); err != nil {
+				return features, ErrFontFeatures
+			}
+		} else if strings.HasPrefix(tag, "-") {
+			tag, setting = tag[1:], "0"
+		} else {
+			tag = strings.TrimPrefix(tag, "+")
+		}
+		if !featureTag.MatchString(tag) {
+			return features, ErrFontFeatures
+		}
+		if setting != "" {
+			tag += "=" + setting
+		}
+		features = append(features, tag)
+	}
+	return features, nil
 }
 
 func (f Fonts) valid() bool {
@@ -118,6 +152,9 @@ func Load() (Config, error) {
 	if cfg.HC == "hc" {
 		cfg.HC = ""
 	}
+	if _, err := ParseFontFeatures(cfg.TerminalFeatures); err != nil {
+		return cfg, fmt.Errorf("font_features in %s: %w", path, err)
+	}
 	if !cfg.Fonts.valid() || cfg.History < 0 || cfg.History > 100000 || cfg.RefreshSeconds < 1 || cfg.RefreshSeconds > 86400 || strings.HasPrefix(cfg.SSH, "-") || strings.ContainsAny(cfg.SSH, " \t\r\n") {
 		return cfg, fmt.Errorf("invalid SSH target, font size, font weight, history limit, or refresh interval in %s", path)
 	}
@@ -127,6 +164,9 @@ func Load() (Config, error) {
 func SaveSettings(fonts Fonts, hc, theme string, terminalTheme TerminalTheme, terminalNotifications bool) error {
 	if !validTheme(theme) {
 		return errors.New("invalid appearance setting")
+	}
+	if _, err := ParseFontFeatures(fonts.TerminalFeatures); err != nil {
+		return err
 	}
 	if !fonts.valid() {
 		return errors.New("invalid font size or weight")
