@@ -45,6 +45,7 @@ type sidebarState struct {
 	Splits           map[string]core.Pane `json:",omitempty"`
 	Folded, Closed   map[string]bool
 	Names            map[string]string
+	Folders          map[string]string `json:",omitempty"`
 	Order            map[string][]string
 	Machines         []string
 	MachineIcons     map[string]string `json:",omitempty"`
@@ -58,7 +59,7 @@ func newSidebarState() sidebarState {
 	return sidebarState{
 		Width:  defaultSidebarWidth,
 		Folded: map[string]bool{}, Closed: map[string]bool{},
-		Names: map[string]string{}, Order: map[string][]string{},
+		Names: map[string]string{}, Folders: map[string]string{}, Order: map[string][]string{},
 		Colors: map[string]int{}, Times: map[string]agentTime{},
 	}
 }
@@ -78,7 +79,7 @@ func (a *app) loadSidebar() {
 		a.actionErr = err.Error()
 		return
 	}
-	if state.Folded == nil || state.Closed == nil || state.Names == nil || state.Order == nil || state.Colors == nil || state.Times == nil {
+	if state.Folded == nil || state.Closed == nil || state.Names == nil || state.Folders == nil || state.Order == nil || state.Colors == nil || state.Times == nil {
 		a.actionErr = "Invalid sidebar state"
 		return
 	}
@@ -175,7 +176,7 @@ func (a *app) refreshRepos() {
 		}
 	}
 	for _, host := range hosts {
-		for _, g := range groupSpaces(host, a.inventory) {
+		for _, g := range groupSpaces(host, a.inventory, a.side.Folders) {
 			loc := location{host, g.folder}
 			if g.key.id == "" || g.folder == "" || g.folder == "~" || now.Sub(a.checkedRepos[loc]) < time.Minute {
 				continue
@@ -205,6 +206,42 @@ func (a *app) refreshRepos() {
 		a.post(func() { a.checkingRepos = false })
 	}()
 }
+
+func (a *app) restoreSpaceFolders(finishedDirs map[string]string) bool {
+	changed := false
+	for host, spaces := range a.inventory.Spaces {
+		for _, space := range spaces {
+			key := spaceKey{host, space.ID}.String()
+			if space.Folder != "" || a.side.Folders[key] != "" {
+				continue
+			}
+			for _, id := range space.Terminals {
+				if dir := finishedDirs[paneAddress(host, id)]; dir != "" {
+					a.side.Folders[key] = dir
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	return changed
+}
+
+func (a *app) rememberSpaceFolders(host string) bool {
+	changed := false
+	for _, g := range groupSpaces(host, a.inventory, nil) {
+		if g.key.id == "" || len(g.terminals) == 0 || g.folder == "" {
+			continue
+		}
+		key := g.key.String()
+		if a.side.Folders[key] != g.folder {
+			a.side.Folders[key] = g.folder
+			changed = true
+		}
+	}
+	return changed
+}
+
 func (a *app) updateSidebar() {
 	now := time.Now()
 	changed := false

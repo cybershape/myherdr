@@ -233,7 +233,7 @@ func (w *sideSpace) target(last string) core.Session {
 }
 
 func (a *app) spaceTree(host string, start int) (roots, order []*sideSpace) {
-	groups := groupSpaces(host, a.inventory)
+	groups := groupSpaces(host, a.inventory, a.side.Folders)
 	if a.unavailable[host] && len(a.lastGroups[host]) > 0 {
 		groups = slices.Clone(a.lastGroups[host])
 	} else if !a.unavailable[host] {

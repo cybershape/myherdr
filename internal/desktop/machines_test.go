@@ -98,6 +98,7 @@ func TestMachineSettings(t *testing.T) {
 		t.Fatal("could not open lab terminal")
 	}
 	a.side.Names["lab/s1"] = "Work"
+	a.side.Folders["lab/empty"] = "/src/api"
 	a.side.Names["lab2/s1"] = "Other"
 	click("Edit lab")
 	click("Machine name")
@@ -110,6 +111,9 @@ func TestMachineSettings(t *testing.T) {
 	waitForTerminal("staging/t1")
 	if p := a.active.Peek(); p == nil || p.Address != "staging/t1" || a.find("staging/t1") != p || a.find("lab/t1") != nil {
 		t.Fatal("active terminal did not follow machine rename")
+	}
+	if a.side.Folders["lab/empty"] != "" || a.side.Folders["staging/empty"] != "/src/api" {
+		t.Fatal(a.side.Folders)
 	}
 	if a.side.Names["lab/s1"] != "" || a.side.Names["staging/s1"] != "Work" || a.side.Names["lab2/s1"] != "Other" || a.machineIcon(a.inventory.Machines[0]) != "cloud" {
 		t.Fatal(a.side)
@@ -128,6 +132,9 @@ func TestMachineSettings(t *testing.T) {
 	click("Remove staging")
 	click("Remove machine")
 	waitForText("Add machine")
+	if a.side.Folders["staging/empty"] != "" {
+		t.Fatal(a.side.Folders)
+	}
 	if a.active.Peek() != nil || len(a.panes) != 0 || len(a.inventory.Machines) != 0 || a.side.MachineIcons["machine-id"] != "" || a.side.Names["staging/s1"] != "" {
 		t.Fatal(a.inventory.Machines, a.side)
 	}

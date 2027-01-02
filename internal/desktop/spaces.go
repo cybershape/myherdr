@@ -21,7 +21,7 @@ type spaceGroup struct {
 	named     bool
 }
 
-func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
+func groupSpaces(host string, inventory core.Inventory, folders map[string]string) []spaceGroup {
 	byID := make(map[string]core.Session)
 	for _, item := range inventory.Terminals {
 		if item.Host() == host {
@@ -89,6 +89,9 @@ func groupSpaces(host string, inventory core.Inventory) []spaceGroup {
 				break
 			}
 		}
+		if group.folder == "" {
+			group.folder = folders[group.key.String()]
+		}
 		if group.name != "" {
 			continue
 		}
@@ -124,7 +127,7 @@ func (a *app) terminalPlacement(item core.Session) (string, string) {
 		}
 	}
 	if item.Parent != "" {
-		for _, group := range groupSpaces(host, a.inventory) {
+		for _, group := range groupSpaces(host, a.inventory, a.side.Folders) {
 			if slices.ContainsFunc(group.terminals, func(p core.Session) bool { return p.Address == item.Address }) {
 				return group.key.id, ""
 			}

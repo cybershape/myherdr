@@ -32,7 +32,7 @@ func TestGroupSpaces(t *testing.T) {
 			{Address: "dev/t11", Parent: "other/t6"},
 		},
 	}
-	groups := groupSpaces("dev", inventory)
+	groups := groupSpaces("dev", inventory, nil)
 	if len(groups) != 3 {
 		t.Fatalf("got %d groups", len(groups))
 	}
@@ -60,9 +60,95 @@ func TestSpacesWithoutDocument(t *testing.T) {
 		{Address: "t2", Cwd: "~/src/api", Labels: map[string]string{"herdr.space": "s1"}},
 		{Address: "t3", Cwd: "~/src/api", Labels: map[string]string{"herdr.space": "s2"}},
 	}}
-	groups := groupSpaces("", inventory)
+	groups := groupSpaces("", inventory, nil)
 	if len(groups) != 3 || groups[0].key.id != "s1" || groups[1].key.id != "s2" || groups[0].name != "api" || groups[2].name != "Ungrouped" {
 		t.Fatal(groups)
+	}
+}
+
+func TestEmptySpaceDirectory(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.HC = os.Args[0]
+	spaces := map[string][]core.Space{
+		"":    {{ID: "s1", Terminals: []string{"t1"}}},
+		"dev": {{ID: "s1", Terminals: []string{"t1"}}},
+	}
+	a := newApp(cfg)
+	a.loadSidebar()
+	defer a.shutdown()
+	a.inventory.Spaces = spaces
+	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{
+		{Address: "t1", Cwd: "/home/local"},
+		{Address: "dev/t1", Cwd: "/home/dev"},
+	}})
+	local := a.inventory.Terminals[0]
+	local.ReportedDir = "/src/local"
+	a.syncSession(local)
+	a.onEvent(core.Event{Type: "foreground", Terminal: "dev/t1", Data: core.Session{Cwd: "/src/api"}})
+	a.onEvent(core.Event{Type: "finished", Terminal: "t1"})
+	a.onEvent(core.Event{Type: "finished", Terminal: "dev/t1"})
+	check := func(a *app, host, folder, name string) {
+		t.Helper()
+		_, order := a.spaceTree(host, 0)
+		if len(order) != 1 {
+			t.Fatalf("%q: got %d spaces", host, len(order))
+		}
+		if order[0].count != 0 || order[0].folder != folder || order[0].name != name {
+			t.Fatalf("%q: want empty space %q in %q, got %+v", host, name, folder, order[0])
+		}
+	}
+	check(a, "", "/src/local", "local")
+	check(a, "dev", "/src/api", "api")
+
+	b := newApp(cfg)
+	b.loadSidebar()
+	b.refreshing = true
+	b.inventory.Spaces = spaces
+	b.inventory.Machines = []core.Machine{{Name: "dev", State: "connected"}}
+	v := ui.NewTester(b.view, 1100, 800)
+	defer v.Close()
+	defer b.shutdown()
+	b.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{{Address: "dev/t1", State: "finished", Cwd: "/old"}}})
+	v.Frame()
+	check(b, "", "/src/local", "local")
+	check(b, "dev", "/src/api", "api")
+	b.side.Names["dev/s1"] = "Custom"
+	b.changed()
+	v.Frame()
+	if err := v.Click("dev / Custom"); err != nil {
+		t.Fatal(err, v.Texts())
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for b.creating && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		v.Frame()
+	}
+	p := b.active.Peek()
+	if p == nil || p.Host() != "dev" || p.Cwd != "/src/api" || p.Labels["herdr.space"] != "s1" {
+		t.Fatal("reopen empty space", p, b.actionErr)
+	}
+}
+
+func TestSpaceDirectoryFromFinishedTerminal(t *testing.T) {
+	a := newApp(config.Config{})
+	defer a.shutdown()
+	a.inventory.Spaces = map[string][]core.Space{"dev": {
+		{ID: "s1", Terminals: []string{"t1"}},
+		{ID: "s2", Folder: "/src/project", Terminals: []string{"t2"}},
+	}}
+	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{
+		{Address: "t1", State: "finished", Cwd: "/local"},
+		{Address: "dev/t1", State: "finished", Cwd: "/src/api"},
+		{Address: "dev/t2", State: "finished", Cwd: "/other"},
+	}})
+	_, order := a.spaceTree("dev", 0)
+	if order[0].name != "api" || order[0].count != 0 || order[1].folder != "/src/project" {
+		t.Fatal(order[0], order[1])
 	}
 }
 

@@ -64,17 +64,23 @@ func (a *app) setLiveList(list core.Inventory) {
 }
 
 func (a *app) setTerminals(items []core.Session) map[string]bool {
+	finishedDirs := make(map[string]string)
 	items = slices.DeleteFunc(items, func(item core.Session) bool {
 		if item.State == "finished" {
 			a.finished[item.Address] = true
+			if dir := item.Directory(); dir != "" {
+				finishedDirs[item.Address] = dir
+			}
 			return true
 		}
 		return false
 	})
+	hosts := make(map[string]bool)
 	a.inventory.Terminals = items
 	live := make(map[string]bool, len(items))
 	for i := range items {
 		item := &items[i]
+		hosts[item.Host()] = true
 		live[item.Address] = true
 		delete(a.finished, item.Address)
 		a.observe(*item)
@@ -86,6 +92,15 @@ func (a *app) setTerminals(items []core.Session) map[string]bool {
 			item.ReportedDir = t.ReportedDir
 			t.Session = *item
 		}
+	}
+	changed := len(finishedDirs) > 0 && a.restoreSpaceFolders(finishedDirs)
+	for host := range hosts {
+		if a.rememberSpaceFolders(host) {
+			changed = true
+		}
+	}
+	if changed {
+		a.saveSidebar()
 	}
 	for address := range a.attention {
 		if !live[address] {
@@ -107,7 +122,11 @@ func (t *terminalPane) recovered(item core.Session) bool {
 func (a *app) syncSession(item core.Session) {
 	for i := range a.inventory.Terminals {
 		if a.inventory.Terminals[i].Address == item.Address {
+			dir := a.inventory.Terminals[i].Directory()
 			a.inventory.Terminals[i] = item
+			if item.Directory() != dir && a.rememberSpaceFolders(item.Host()) {
+				a.saveSidebar()
+			}
 			return
 		}
 	}
@@ -128,6 +147,12 @@ func (a *app) onEvent(e core.Event) {
 		}
 	} else {
 		a.updateSession(e.Type, e.Terminal, e.Data)
+		switch e.Type {
+		case "created", "record", "restarted", "labels", "foreground", "finished", "removed":
+			if a.rememberSpaceFolders((core.Session{Address: e.Terminal}).Host()) {
+				a.saveSidebar()
+			}
+		}
 	}
 	switch e.Type {
 	case "created":

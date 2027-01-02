@@ -93,6 +93,7 @@ func moveMachineKeys[V any](items map[string]V, prefix, oldName, newName string)
 
 func (a *app) changeMachineName(oldName, newName string) {
 	moveMachineKeys(a.side.Names, "", oldName, newName)
+	moveMachineKeys(a.side.Folders, "", oldName, newName)
 	moveMachineKeys(a.side.Closed, "", oldName, newName)
 	moveMachineKeys(a.side.Colors, "", oldName, newName)
 	moveMachineKeys(a.side.Times, "", oldName, newName)
