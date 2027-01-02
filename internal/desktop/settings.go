@@ -154,11 +154,11 @@ func appearanceRow(title string, controls func()) {
 
 func (p choicePicker) fontRow(title string, names []string, weight *ui.Signal[string], size *ui.Signal[float64], low, high float64) {
 	appearanceRow(title, func() {
-		ui.Combobox(p.choice, append([]string{p.defaultName}, names...)).Label(title).Tooltip(p.choice).Style(expand)
+		tooltip(ui.Combobox(p.choice, append([]string{p.defaultName}, names...)).Label(title), p.choice).Style(expand)
 		if weight != nil {
 			label := title + " weight"
 			input := ui.Autocomplete(weight, weightNames, ui.AutocompleteOptions{OpenOnClick: true})
-			input.Label(label).Tooltip(label+" (100–900)").Style(s.Width(116), s.NoShrink(true))
+			tooltip(input.Label(label), label+" (100–900)").Style(s.Width(116), s.NoShrink(true))
 			input.OnPress(func(down bool) {
 				if !down {
 					input.SetTextSelection(0, len([]rune(weight.Peek())))
@@ -236,7 +236,7 @@ func (a *app) generalSettings(hc, problem *ui.Signal[string], notifications *ui.
 			return "Auto-detect · " + path
 		}
 		placeholder := ui.NewSignal(detect())
-		ui.TextInput(hc).Placeholder(placeholder).Label("hc path").Tooltip(hint).Style(expand)
+		tooltip(ui.TextInput(hc).Placeholder(placeholder).Label("hc path"), hint).Style(expand)
 		ui.Button("Auto-detect").OnClick(func() {
 			hc.Set("")
 			problem.Set("")
@@ -256,12 +256,12 @@ func terminalThemeRows(light, dark choicePicker, font func() ui.Font) {
 	}
 	row := func(title string, picker choicePicker, fallback *terminal.Theme) {
 		appearanceRow(title, func() {
-			ui.Combobox(picker.choice, append([]string{picker.defaultName}, names...)).Label(title).Tooltip(hint).Style(expand)
+			tooltip(ui.Combobox(picker.choice, append([]string{picker.defaultName}, names...)).Label(title), hint).Style(expand)
 			ui.DynamicOn(picker.value, func(name string) {
 				colors, err := loadTerminalTheme(name, fallback)
 				preview := s.Of(s.Width(144), s.Height(30), s.NoShrink(true), s.Radius(6), s.Overflow(s.Clip))
 				if err != nil {
-					ui.Text("Invalid theme").Tooltip(err.Error()).Style(preview, single, s.TextColor(warning))
+					tooltip(ui.Text("Invalid theme"), err.Error()).Style(preview, single, s.TextColor(warning))
 					return
 				}
 				ui.Dynamic(func() {
@@ -345,21 +345,22 @@ func (a *app) settingsDialog(dialog ui.Element) {
 					consoleFont.fontRow("Terminal font", mono, terminalWeight, terminalSize, config.MinTerminalSize, config.MaxTerminalSize)
 					fallback.fontRow("Fallback font", all, nil, nil, 0, 0)
 					appearanceRow("Font features", func() {
-						ui.TextInput(terminalFeatures).Label("Terminal font features").Placeholder("ss01, -calt, cv05=2").
-							Tooltip("Comma-separated OpenType features. Use -calt, -liga to disable ligatures. Leave blank for font defaults.").Style(expand)
+						input := ui.TextInput(terminalFeatures).Label("Terminal font features").Placeholder("ss01, -calt, cv05=2")
+						tip := "Comma-separated OpenType features. Use -calt, -liga to disable ligatures. Leave blank for font defaults."
+						tooltip(input.Style(expand), tip)
 					})
 					appearanceRow("Smoothing", func() {
 						modes := ui.Segmented(smoothing, "Default", "Antialiased", "Thicken")
 						modes.Label("Terminal font smoothing")
-						modes.Choice(smoothingDefault).Tooltip("Use the system font smoothing settings.")
-						modes.Choice(smoothingAntialiased).Tooltip("Disable macOS font smoothing for thinner terminal text.")
-						modes.Choice(smoothingThicken).Tooltip("Use maximum macOS font smoothing for thicker terminal text.")
+						tooltip(modes.Choice(smoothingDefault), "Use the system font smoothing settings.")
+						tooltip(modes.Choice(smoothingAntialiased), "Disable macOS font smoothing for thinner terminal text.")
+						tooltip(modes.Choice(smoothingThicken), "Use maximum macOS font smoothing for thicker terminal text.")
 					})
 				})
 			}
 			ui.Dynamic(func() {
 				if msg := problem.Get(); msg != "" {
-					ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)).Tooltip(msg)
+					tooltip(ui.Text("Could not save. "+msg).Style(single, s.TextColor(warning)), msg)
 				}
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {

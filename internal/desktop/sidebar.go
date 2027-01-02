@@ -252,7 +252,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 	connected := m.State == "connected" && !m.away
 	add := func() { a.newSpace(m.Name, "") }
 	if header {
-		a.sidebarHeader().Label(name).Tooltip(m.Why).OnClick(func() { a.fold(key) }).Children(func() {
+		tooltip(a.sidebarHeader().Label(name), m.Why).OnClick(func() { a.fold(key) }).Children(func() {
 			machineGlyph(glyph, 14*a.unit, color)
 			ui.Text(name).Style(single, s.MaxWidth(224), s.TextColor(color))
 			rule := a.rule(color, 0.5)
@@ -266,7 +266,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 			a.tailColumns(minWidth, func() {
 				a.tailCell().Children(func() {
 					if connected {
-						a.sideIcon("plus", 12).Style(sideHover).Label("New space here " + name).Tooltip("New space here").Role(ui.RoleButton).OnClick(add)
+						tooltip(a.sideIcon("plus", 12).Style(sideHover).Label("New space here "+name), "New space here").Role(ui.RoleButton).OnClick(add)
 					} else if m.away {
 						dot(sideRed)
 					} else {

@@ -41,7 +41,8 @@ func (a sidebarLayout) sideIcon(name string, size float32) ui.Element {
 	return ui.Icon(icon).Style(s.Width(size*a.unit), s.Height(size*a.unit), s.NoShrink(true))
 }
 func (a sidebarLayout) iconButton(name, label string, fn func()) ui.Element {
-	return ui.Row().Style(s.Width(26*a.unit), s.Height(26*a.unit), s.Align(s.Center), s.Justify(s.Center), s.Radius(6*a.unit), s.TextColor(sideDim), sideHover).Label(label).Tooltip(label).Role(ui.RoleButton).OnClick(fn).Children(func() { a.sideIcon(name, 14) })
+	button := ui.Row().Style(s.Width(26*a.unit), s.Height(26*a.unit), s.Align(s.Center), s.Justify(s.Center), s.Radius(6*a.unit), s.TextColor(sideDim), sideHover).Label(label)
+	return tooltip(button, label).Role(ui.RoleButton).OnClick(fn).Children(func() { a.sideIcon(name, 14) })
 }
 func programIcon(p core.Session) string {
 	name := strings.ToLower(programName(p))
@@ -141,7 +142,7 @@ func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) 
 	repoKey := "repo/" + w.key.host + "/" + w.repo.Common
 	if w.key.id != "" {
 		label := a.hostName(w.key.host) + " / " + w.name
-		row := a.treeRow(spaceHeight).Style(sideHover).Label(label).Tooltip(w.folder).Role(ui.RoleButton)
+		row := tooltip(a.treeRow(spaceHeight).Style(sideHover).Label(label), w.folder).Role(ui.RoleButton)
 		row.OnClick(func() { a.selectSpace(w) }).ContextMenu(func(m *ui.Menu) { a.spaceMenu(m, w, away) })
 		over := ui.NewSignal(0)
 		row.Drag(w.key).OnDragOver(func(k spaceKey, on bool) {
@@ -348,7 +349,7 @@ func (a sidebarLayout) tabRow(t *sideTab, active, lines string, child bool) {
 	}
 	row := a.treeRow(tabHeight).Style(s.Gap(4), s.Cursor(s.CursorPointer)).Label(p.Address).Role(ui.RoleButton).OnClick(func() { a.openRow(t) })
 	details := a.details(p)
-	ui.TooltipBase(row, details, func(tip ui.Element) {
+	tooltipBase(row, details, func(tip ui.Element) {
 		tip.Style(a.uiFont(), s.MaxWidth(360*a.unit), s.Padding(8*a.unit, 10*a.unit), s.Radius(6*a.unit),
 			s.Background(s.Palette.Inverse), s.TextColor(s.Palette.InverseText),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}))

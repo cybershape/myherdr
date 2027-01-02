@@ -35,8 +35,60 @@ func (a *app) zoomShortcuts() {
 	ui.Shortcut(ui.Cmd, ui.Key0, func() { a.updateZoom(0, true) })
 }
 
+const tooltipDelay = 100 * time.Millisecond
+
+func tooltip[V ui.StringValue](anchor ui.Element, text V) ui.Element {
+	tooltipBase(anchor, text, nil)
+	return anchor
+}
+
+func tooltipBase[V ui.StringValue](anchor ui.Element, text V, render func(ui.Element)) {
+	c := ui.Current()
+	var position ui.Point
+	var readyAt time.Time
+	anchor.OnPointerMove(func(x, y float32) {
+		point := ui.Point{X: x, Y: y}
+		if point != position || readyAt.IsZero() {
+			position = point
+			readyAt = c.Now().Add(tooltipDelay)
+		}
+	})
+	ui.TooltipBase(anchor, text, func(tip ui.Element) {
+		if render != nil {
+			render(tip)
+		}
+		delay := readyAt.Sub(c.Now())
+		if delay <= 0 || anchor.FocusVisible() {
+			return
+		}
+		tip.Hidden(true)
+		var cancel func()
+		var show func()
+		show = func() {
+			if remaining := readyAt.Sub(c.Now()); remaining > 0 {
+				cancel = c.After(remaining, show)
+				return
+			}
+			tip.Hidden(false)
+		}
+		cancel = c.After(delay, show)
+		ui.OnCleanup(func() { cancel() })
+	})
+}
+
 func (a *app) view() {
-	a.post = ui.Current().Post
+	c := ui.Current()
+	a.post = c.Post
+	light, dark := ui.LightTheme(), ui.DarkTheme()
+	for _, theme := range []*ui.Theme{light, dark} {
+		theme.TooltipDelay = tooltipDelay
+		theme.TooltipWarm = -1
+	}
+	c.SetThemes(light, dark)
+	ui.Effect(func() {
+		fonts := a.fonts.Get()
+		c.SetTooltipStyle(s.Of(s.Font(fonts.UIFamily), s.FontSize(max(9, fonts.UISize)), s.FontWeight(s.Weight(fonts.UIWeight))))
+	})
 	a.zoomShortcuts()
 	a.sidebarShortcuts()
 	ui.Shortcut(ui.Cmd, ui.KeyComma, a.showSettings)
@@ -121,7 +173,7 @@ func (a *app) terminalAlert() {
 		return
 	}
 	ui.Row().Style(s.Position(s.Absolute), s.Top(8), s.Right(10), s.MaxWidth(s.Percent(90)), s.Background(panel), s.Radius(6), s.Padding(6, 10), s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Text(message).Style(single, s.TextColor(warning)).Tooltip(message)
+		tooltip(ui.Text(message).Style(single, s.TextColor(warning)), message)
 		ui.Text(label).Style(s.NoShrink(true), s.TextColor(accent), clickable).Role(ui.RoleButton).OnClick(handle)
 	})
 }

@@ -76,7 +76,7 @@ func TestSidebarUIFont(t *testing.T) {
 	}
 }
 
-func TestSessionTooltip(t *testing.T) {
+func TestSidebarTooltips(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := config.Load()
 	if err != nil {
@@ -102,20 +102,50 @@ func TestSessionTooltip(t *testing.T) {
 			t.Fatal(err)
 		}
 		v.Frame()
-		if err := v.Hover("t1"); err != nil {
-			t.Fatal(err)
-		}
-		v.Advance(time.Second)
-		v.Frame()
 		ref := ui.NewTester(func() {
-			ui.Column().Style(s.Align(s.Start), s.Font(fonts.UIFamily), s.FontSize(fonts.UISize), s.FontWeight(s.Weight(fonts.UIWeight))).Children(func() { ui.Text(text) })
+			ui.Column().Style(s.Align(s.Start), s.Font(fonts.UIFamily), s.FontSize(fonts.UISize), s.FontWeight(s.Weight(fonts.UIWeight))).Children(func() {
+				ui.Text("/repo")
+				ui.Text(text)
+			})
 		}, 304, 400)
-		got, ok := v.Find(text)
-		want, found := ref.Find(text)
-		ref.Close()
-		if !ok || !found || math.Abs(float64(got.W-want.W)) > 0.01 || math.Abs(float64(got.H-want.H)) > 0.01 {
-			t.Fatalf("tooltip %v, expected %v for %+v", got, want, fonts)
+		for _, tip := range []struct{ target, text string }{{"This computer / myherdr", "/repo"}, {"t1", text}} {
+			bounds, ok := v.Find(tip.target)
+			if !ok {
+				t.Fatalf("missing target %q", tip.target)
+			}
+			point := bounds.Center()
+			var start time.Time
+			for step := range 3 {
+				point.X = bounds.Center().X + float32(step)
+				start = v.Now()
+				v.MoveTo(point)
+				frame := v.Now().Sub(start)
+				v.Advance(100*time.Millisecond - 3*frame)
+				if _, ok := v.Find(tip.text); ok {
+					t.Fatalf("%s tooltip appeared early after %v at %v", tip.target, v.Now().Sub(start), point)
+				}
+			}
+			v.MoveTo(point)
+			got, ok := v.Find(tip.text)
+			want, found := ref.Find(tip.text)
+			if !ok || !found || math.Abs(float64(got.W-want.W)) > 0.01 || math.Abs(float64(got.H-want.H)) > 0.01 {
+				t.Fatalf("%s tooltip at %v: got %v, expected %v for %+v", tip.target, v.Now().Sub(start), got, want, fonts)
+			}
 		}
+		ref.Close()
+	}
+
+	bounds, _ := v.Find("This computer / myherdr")
+	point := bounds.Center()
+	v.MoveTo(point)
+	v.Advance(40 * time.Millisecond)
+	point.Y++
+	v.MoveTo(point)
+	v.Advance(20 * time.Millisecond)
+	v.MoveTo(ui.Point{X: 800, Y: 600})
+	v.Advance(150 * time.Millisecond)
+	if _, ok := v.Find("/repo"); ok {
+		t.Fatal("tooltip appeared after leaving the row")
 	}
 }
 

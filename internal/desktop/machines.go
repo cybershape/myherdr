@@ -254,7 +254,7 @@ func (a *app) machineSettings(busy *ui.Signal[bool]) {
 			ui.Dynamic(func() {
 				a.revision.Get()
 				if a.listErr != "" {
-					ui.Text(a.listErr).Style(expand, single, s.TextColor(warning)).Tooltip(a.listErr)
+					tooltip(ui.Text(a.listErr).Style(expand, single, s.TextColor(warning)), a.listErr)
 				} else {
 					ui.Text("Machine changes take effect immediately.").Style(expand, s.TextColor(muted))
 				}
@@ -269,16 +269,16 @@ func (a *app) machineRow(m core.Machine, edit *ui.Signal[*machineEdit]) {
 	ui.Row().Style(s.Height(52), s.Padding(0, 8), s.Align(s.Center), s.Gap(10)).Children(func() {
 		machineGlyph(a.machineIcon(m), 19, accent)
 		ui.Column().Style(expand, s.Gap(2)).Children(func() {
-			ui.Text(name).Style(single, s.FontWeight(s.Semibold)).Tooltip(name)
+			tooltip(ui.Text(name).Style(single, s.FontWeight(s.Semibold)), name)
 			if target := machineTarget(m); target != "" {
-				ui.Text(target).Style(single, s.TextColor(muted)).Tooltip(target)
+				tooltip(ui.Text(target).Style(single, s.TextColor(muted)), target)
 			}
 		})
 		state := strings.ReplaceAll(m.State, "_", " ")
 		if m.Temporary {
 			state += " · temporary"
 		}
-		ui.Text(state).Style(s.TextColor(muted), single).Tooltip(m.Why)
+		tooltip(ui.Text(state).Style(s.TextColor(muted), single), m.Why)
 		ui.Button("Edit").Label("Edit " + name).OnClick(func() { edit.Set(&machineEdit{machine: m}) })
 		if m.Name != "" {
 			ui.Button("Remove").Label("Remove " + name).OnClick(func() { edit.Set(&machineEdit{machine: m, remove: true}) })
@@ -303,7 +303,7 @@ func (a *app) machineForm(form machineEdit, busy *ui.Signal[bool], done func()) 
 		title, action = "Remove "+m.Name+"?", "Remove machine"
 	}
 	ui.Column().Style(expand, s.Gap(14)).Children(func() {
-		ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Semibold), single).Tooltip(title)
+		tooltip(ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Semibold), single), title)
 		if form.remove {
 			ui.Text("This removes the connection from Herdr Core. Remote terminals will keep running.")
 			ui.Text(machineTarget(m)).Style(single, s.TextColor(muted))
@@ -317,7 +317,8 @@ func (a *app) machineForm(form machineEdit, busy *ui.Signal[bool], done func()) 
 					input := ui.TextInput(target).Placeholder("SSH host or user@host:port")
 					input.Label("SSH target").Style(expand).Disabled(busy).Focus()
 				} else {
-					ui.Text(machineTarget(m)).Style(expand, single).Tooltip(machineTarget(m))
+					address := machineTarget(m)
+					tooltip(ui.Text(address).Style(expand, single), address)
 				}
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -329,7 +330,7 @@ func (a *app) machineForm(form machineEdit, busy *ui.Signal[bool], done func()) 
 			label("Icon")
 			for _, item := range machineIcons {
 				key := item.key
-				ui.Box().Label("Icon "+key).Tooltip(item.title).Role(ui.RoleButton).Disabled(busy).OnClick(func() { icon.Set(key) }).Style(
+				tooltip(ui.Box().Label("Icon "+key), item.title).Role(ui.RoleButton).Disabled(busy).OnClick(func() { icon.Set(key) }).Style(
 					s.Width(38), s.Height(36), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), clickable,
 					s.Background(func() s.Color {
 						if icon.Get() == key {
@@ -352,7 +353,7 @@ func (a *app) machineForm(form machineEdit, busy *ui.Signal[bool], done func()) 
 			if busy.Get() {
 				msg = "Saving…"
 			}
-			ui.Text(msg).Style(expand, single, s.TextColor(warning)).Tooltip(msg)
+			tooltip(ui.Text(msg).Style(expand, single, s.TextColor(warning)), msg)
 		})
 		ui.Button("Cancel").Disabled(busy).OnClick(done)
 		color := accent
