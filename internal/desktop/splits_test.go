@@ -35,6 +35,89 @@ func TestStandaloneSplitExit(t *testing.T) {
 	}
 }
 
+func TestExternalTabSplit(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	a := newApp(config.Config{HC: os.Args[0]})
+	a.refreshing = true
+	v := ui.NewTester(a.view, 1250, 800)
+	defer v.Close()
+	defer a.shutdown()
+	labels := map[string]string{"herdr.space": "s1", "herdr.tab": "tab"}
+	source := core.Session{Address: "t1", Labels: labels}
+	a.setTerminals([]core.Session{source})
+	a.open(source)
+	v.Frame()
+	original := a.active.Peek()
+	created := func(item core.Session) {
+		a.onEvent(core.Event{Type: "created", Terminal: item.Address, Data: item})
+	}
+	created(core.Session{Address: "dev/t2", Labels: labels})
+	created(core.Session{Address: "other", Labels: map[string]string{"herdr.space": "s2", "herdr.tab": "tab"}})
+	created(core.Session{Address: "tab2", Labels: map[string]string{"herdr.space": "s1", "herdr.tab": "other"}})
+	created(core.Session{Address: "child", Parent: source.Address, Labels: labels})
+	if len(a.panes) != 1 || len(a.side.Splits) != 0 {
+		t.Fatal("unrelated terminals joined the tab")
+	}
+	reply := core.Session{Address: "t2", Labels: labels, Argv: []string{"maki", "--herdr-reply", "reply.sock"}}
+	created(reply)
+	v.Frame()
+	left, hasLeft := v.Find("Pane t1")
+	right, hasRight := v.Find("Pane t2")
+	if !hasLeft || !hasRight || left.X >= right.X || left.Y != right.Y || len(a.tabs) != 1 {
+		t.Fatal("reply did not open on the right in the current tab", v.Texts())
+	}
+	if p := a.find(reply.Address); p == nil || p.owner != original.owner || a.active.Peek() != p || !p.view.Focused() {
+		t.Fatal("reply pane did not receive focus")
+	}
+	a.activate(original)
+	created(reply)
+	a.onEvent(core.Event{Type: "snapshot", Terminals: slices.Clone(a.inventory.Terminals)})
+	if a.active.Peek() != original || !slices.Equal(original.owner.layout.Root.Terminals(), []string{"t1", "t2"}) {
+		t.Fatal("event replay duplicated the reply or stole focus")
+	}
+	a.onEvent(core.Event{Type: "finished", Terminal: reply.Address})
+	v.Frame()
+	if len(a.side.Splits) != 0 || len(a.panes) != 1 || a.find(source.Address) != original {
+		t.Fatal("closing the reply did not restore the original pane")
+	}
+}
+
+func TestExternalSplitInBackgroundTab(t *testing.T) {
+	t.Setenv("MYHERDR_FAKE_CORE", "1")
+	a := newApp(config.Config{HC: os.Args[0]})
+	a.refreshing = true
+	v := ui.NewTester(a.view, 1250, 800)
+	defer v.Close()
+	defer a.shutdown()
+	labels := map[string]string{"herdr.space": "s1", "herdr.tab": "tab"}
+	top := core.Session{Address: "dev/top", Labels: labels}
+	source := core.Session{Address: "dev/source", Labels: labels}
+	other := core.Session{Address: "other"}
+	root := core.Pane{Type: "column", Children: []core.Pane{terminalLeaf("top"), terminalLeaf("source")}}
+	spec := core.SpaceTab{ID: "tab", Root: root, Terminals: root.Terminals()}
+	a.inventory.Spaces = map[string][]core.Space{"dev": {{ID: "s1", Tabs: []core.SpaceTab{spec}, Terminals: spec.Terminals}}}
+	a.setTerminals([]core.Session{top, source, other})
+	a.open(source)
+	a.open(other)
+	v.Frame()
+	reply := core.Session{Address: "dev/reply", Labels: labels}
+	a.onEvent(core.Event{Type: "created", Terminal: reply.Address, Data: reply})
+	if a.active.Peek() != a.find(other.Address) || len(a.tabs) != 2 {
+		t.Fatal("background split changed the active tab")
+	}
+	layout := a.find(source.Address).owner.layout.Root
+	if layout.Type != "column" || layout.Children[1].Type != "row" || !slices.Equal(layout.Terminals(), []string{"top", "source", "reply"}) {
+		t.Fatal("reply did not split the selected pane in the existing layout", layout)
+	}
+	a.closeTab(a.find(source.Address))
+	a.side.Splits = nil
+	a.onEvent(core.Event{Type: "snapshot", Terminals: []core.Session{top, source, other, reply}})
+	a.open(source)
+	if !slices.Equal(a.active.Peek().owner.layout.Root.Terminals(), []string{"top", "source", "reply"}) || a.active.Peek() != a.find(source.Address) {
+		t.Fatal("opening a tab with a missed creation event lost the reply or changed focus")
+	}
+}
+
 func TestSplitShortcuts(t *testing.T) {
 	t.Setenv("MYHERDR_FAKE_CORE", "1")
 	t.Setenv("MYHERDR_FAKE_SPLIT", "1")
@@ -96,6 +179,7 @@ func TestSplitShortcuts(t *testing.T) {
 	}
 	a.onEvent(core.Event{Type: "foreground", Terminal: "dev/t2", Data: core.Session{Cwd: "/child"}})
 	v.KeyPress(ui.Cmd|ui.Shift, ui.KeyD)
+	a.onEvent(core.Event{Type: "created", Terminal: "dev/t3", Data: core.Session{Labels: map[string]string{"herdr.space": "s1", "herdr.tab": "tab"}}})
 	wait(func() bool { return !a.creating && a.find("dev/t3") != nil })
 	last := a.find("dev/t3")
 	wait(func() bool { return strings.Contains(last.term.Text(), "connected") })

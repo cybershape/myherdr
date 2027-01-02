@@ -237,6 +237,9 @@ func (a *app) syncTabs() {
 	if len(a.tabs) == 0 {
 		return
 	}
+	if !a.creating {
+		a.adoptTabSplits()
+	}
 	live := make(map[string]core.Session, len(a.inventory.Terminals))
 	for _, item := range a.inventory.Terminals {
 		live[item.Address] = item

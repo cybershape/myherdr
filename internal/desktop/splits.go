@@ -22,18 +22,65 @@ func (a *app) splitPane(axis string) {
 		if !slices.ContainsFunc(a.inventory.Terminals, func(s core.Session) bool { return s.Address == item.Address }) {
 			a.inventory.Terminals = append(a.inventory.Terminals, item)
 		}
-		anchor, root := a.splitRoot(p.Host(), p.ID())
-		pair := core.Pane{Type: axis, Children: []core.Pane{terminalLeaf(p.ID()), terminalLeaf(item.ID())}}
-		if a.side.Splits == nil {
-			a.side.Splits = make(map[string]core.Pane)
-		}
-		a.side.Splits[paneAddress(p.Host(), anchor)] = replaceLeaf(root, p.ID(), pair)
+		a.insertSplit(p, item.ID(), axis)
 		a.saveSidebar()
 		a.syncTabs()
 		if next := a.find(item.Address); next != nil && a.active.Peek() == p {
 			a.activate(next)
 		}
 	})
+}
+
+func (a *app) insertSplit(p *terminalPane, id, axis string) {
+	anchor, root := a.splitRoot(p.Host(), p.ID())
+	pair := core.Pane{Type: axis, Children: []core.Pane{terminalLeaf(p.ID()), terminalLeaf(id)}}
+	if a.side.Splits == nil {
+		a.side.Splits = make(map[string]core.Pane)
+	}
+	a.side.Splits[paneAddress(p.Host(), anchor)] = replaceLeaf(root, p.ID(), pair)
+}
+
+func (a *app) adoptTabSplits() {
+	type placement struct{ host, space, tab string }
+	targets := make(map[placement]*terminalPane)
+	for _, group := range a.tabs {
+		p := group.current
+		if a.finished[p.Address] || a.unavailable[p.Host()] {
+			continue
+		}
+		space, tab := a.terminalPlacement(p.Session)
+		if space != "" && tab != "" {
+			targets[placement{p.Host(), space, tab}] = p
+		}
+	}
+	changed := false
+	for _, item := range a.inventory.Terminals {
+		if item.Parent != "" || a.find(item.Address) != nil || a.finished[item.Address] {
+			continue
+		}
+		p := targets[placement{item.Host(), item.Labels["herdr.space"], item.Labels["herdr.tab"]}]
+		if p == nil || a.inLayout(item) {
+			continue
+		}
+		a.insertSplit(p, item.ID(), "row")
+		changed = true
+	}
+	if changed {
+		a.saveSidebar()
+	}
+}
+
+func (a *app) inLayout(item core.Session) bool {
+	host, id := item.Host(), item.ID()
+	for _, space := range a.inventory.Spaces[host] {
+		for _, spec := range space.Tabs {
+			if containsPane(spec.Root, id) {
+				return true
+			}
+		}
+	}
+	_, root := a.splitRoot(host, id)
+	return len(root.Children) > 0
 }
 
 func terminalLeaf(id string) core.Pane {

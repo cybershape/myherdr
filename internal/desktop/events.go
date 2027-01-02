@@ -130,7 +130,15 @@ func (a *app) onEvent(e core.Event) {
 		a.updateSession(e.Type, e.Terminal, e.Data)
 	}
 	switch e.Type {
-	case "snapshot", "created", "record", "restarted", "finished", "removed":
+	case "created":
+		active := a.active.Peek()
+		item := core.Session{Address: e.Terminal}
+		newSplit := active != nil && a.find(item.Address) == nil && !a.inLayout(item)
+		a.syncTabs()
+		if next := a.find(item.Address); newSplit && next != nil && next.owner == active.owner {
+			a.activate(next)
+		}
+	case "snapshot", "record", "restarted", "finished", "removed":
 		a.syncTabs()
 	}
 	a.updateSidebar()
