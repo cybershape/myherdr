@@ -205,17 +205,20 @@ func (a sidebarLayout) spaceRow(w *sideSpace, active, branch string, away bool) 
 					})
 				}
 			})
-			a.tailColumns(tailMinWidth, func() {
+			gitCounts := func() {
 				a.gitCount("↑", w.repo.Ahead, sideGreen)
 				a.gitCount("↓", w.repo.Behind, sideRed)
-			}, func() {
-				if w.count > 0 {
-					count := ui.Text(fmt.Sprint(w.count)).Style(single)
-					if folded {
+			}
+			if len(w.rows) == 0 || folded {
+				a.tailColumns(tailMinWidth, gitCounts, func() {
+					count := ui.Text(fmt.Sprint(len(w.rows))).Style(single)
+					if len(w.rows) > 0 {
 						count.Style(s.TextColor(sideText))
 					}
-				}
-			})
+				})
+			} else if w.repo.Ahead > 0 || w.repo.Behind > 0 {
+				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.PaddingRight(4*a.unit)).Children(gitCounts)
+			}
 		})
 	}
 	if folded {

@@ -259,7 +259,7 @@ func (a sidebarLayout) machine(m sideMachine, active string, header bool) {
 			minWidth := float32(tailMinWidth)
 			if connected {
 				minWidth = 0
-				rule.Style(s.MarginRight(-2 * a.unit))
+				rule.Style(s.MarginLeft(-0.5*a.unit), s.MarginRight(-1.5*a.unit))
 			} else if !m.away {
 				ui.Text(strings.ReplaceAll(m.State, "_", " ")).Style(single)
 			}

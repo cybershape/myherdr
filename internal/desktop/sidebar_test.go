@@ -599,29 +599,84 @@ func TestMachineRuleGap(t *testing.T) {
 	sidebarFixture(a)
 	v := ui.NewTester(a.view, 1060, 920)
 	defer v.Close()
-	img := v.Image()
-	for _, name := range []string{"New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"} {
+	gaps := func(img *image.RGBA, name string, scale float32) (int, int) {
+		t.Helper()
 		bounds, ok := v.Find(name)
 		if !ok {
 			t.Fatalf("missing %s", name)
 		}
-		x, y := int(bounds.X), int(bounds.Y+bounds.H/2)
+		x, y := int(bounds.X*scale), int((bounds.Y+bounds.H/2)*scale)
 		bg := img.RGBAAt(x-1, y)
-		left := x
-		for left > x-40 && img.RGBAAt(left-1, y) == bg {
-			left--
-		}
-		right := int(bounds.X + bounds.W)
-		for row := int(bounds.Y); row < int(bounds.Y+bounds.H); row++ {
-			col := x
-			for col < right && img.RGBAAt(col, row) == bg {
-				col++
+		blank := func(col int) bool {
+			for row := int(bounds.Y * scale); row < int((bounds.Y+bounds.H)*scale); row++ {
+				if img.RGBAAt(col, row) != bg {
+					return false
+				}
 			}
-			right = col
+			return true
 		}
-		if right-left != 4 {
-			t.Errorf("%s: gap = %d, want 4 (bounds %v, gap %d..%d)", name, right-left, bounds, left, right)
+		end := x
+		for end > 0 && blank(end-1) {
+			end--
 		}
+		start := end
+		for start > 0 && !blank(start-1) {
+			start--
+		}
+		text := start
+		for text > 0 && blank(text-1) {
+			text--
+		}
+		icon := x
+		for icon < int((bounds.X+bounds.W)*scale) && blank(icon) {
+			icon++
+		}
+		return start - text, icon - end
+	}
+	img := v.Image()
+	for _, name := range []string{"New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"} {
+		if _, right := gaps(img, name, 1); right != 4 {
+			t.Errorf("%s: right gap = %d, want 4", name, right)
+		}
+	}
+	fonts := a.fonts.Peek()
+	fonts.UIFamily, fonts.UISize = "monospace", 14
+	a.fonts.Set(fonts)
+	v.SetScale(2)
+	v.Frame()
+	img = v.Image()
+	for _, name := range []string{"New space here This computer", "New space here dev"} {
+		left, right := gaps(img, name, 2)
+		if left == 0 || math.Abs(float64(left-right)) > 1 {
+			t.Errorf("%s: unbalanced rule gaps %d and %d", name, left, right)
+		}
+	}
+}
+
+func TestSidebarSpaceTabCount(t *testing.T) {
+	a := newApp(config.Config{Fonts: config.DefaultFonts()})
+	defer a.shutdown()
+	sidebarFixture(a)
+	main := location{"", "/repo"}
+	repo := a.repos[main]
+	repo.Ahead = 0
+	a.repos[main] = repo
+	v := ui.NewTester(a.view, 1060, 1200)
+	defer v.Close()
+	v.Frame()
+	check := func(folded bool) {
+		t.Helper()
+		texts := v.Texts()
+		if slices.Contains(texts, "2") != folded || slices.Contains(texts, "6") || slices.Contains(texts, "air | zsh") == folded {
+			t.Fatalf("folded=%v: %v", folded, texts)
+		}
+	}
+	check(false)
+	for _, folded := range []bool{true, false} {
+		if err := v.Click("Fold This computer / myherdr"); err != nil {
+			t.Fatal(err)
+		}
+		check(folded)
 	}
 }
 
@@ -629,6 +684,7 @@ func TestSidebarTailColumns(t *testing.T) {
 	a := newApp(config.Config{Fonts: config.DefaultFonts()})
 	defer a.shutdown()
 	sidebarFixture(a)
+	a.inventory.Spaces[""] = append(a.inventory.Spaces[""], core.Space{ID: "empty", Name: "Empty"})
 	feature := location{"", "/feature"}
 	repo := a.repos[feature]
 	repo.Behind = 1
@@ -672,8 +728,8 @@ func TestSidebarTailColumns(t *testing.T) {
 			t.Errorf("size %g width %g: unit to status spacing %g", tc.size, tc.width, gap)
 		}
 		for _, labels := range [][]string{
-			{"h", "m", "d", "↑2", "↓1", "New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"},
-			{"idle", "blocked", "working", "done", "6"},
+			{"h", "m", "d", "New space here This computer", "New space here dev", "Idle machines count", "Unreachable machines count"},
+			{"idle", "blocked", "working", "done", "0", "↑2", "↓1"},
 		} {
 			want := center(labels[0])
 			for _, label := range labels[1:] {
@@ -681,6 +737,15 @@ func TestSidebarTailColumns(t *testing.T) {
 					t.Errorf("size %g width %g: %q center %g, want %g like %q", tc.size, tc.width, label, got, want, labels[0])
 				}
 			}
+		}
+		if err := v.Click("Fold This computer / myherdr"); err != nil {
+			t.Fatal(err)
+		}
+		if gap := center("0") - center("↑2"); math.Abs(float64(gap-18*tc.size/13)) > 1 {
+			t.Errorf("size %g width %g: folded Git to count spacing %g", tc.size, tc.width, gap)
+		}
+		if err := v.Click("Fold This computer / myherdr"); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
