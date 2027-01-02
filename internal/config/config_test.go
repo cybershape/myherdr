@@ -31,6 +31,9 @@ func TestConfigIsolation(t *testing.T) {
 	if c.TerminalNotifications || got.TerminalNotifications {
 		t.Fatal("terminal notifications should default to off for new and existing configurations")
 	}
+	if c.Sounds != DefaultSounds() || got.Sounds != DefaultSounds() || !got.Sounds.Done.Enabled || !got.Sounds.Blocked.Enabled || got.Sounds.Volume != 100 {
+		t.Fatal("expected both default sounds for new and existing configurations", c.Sounds, got.Sounds)
+	}
 	if err = os.WriteFile(path, []byte(`{`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -70,41 +73,42 @@ func TestSaveSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	themes := TerminalTheme{Light: "My Day", Dark: "My Night"}
+	sounds := Sounds{Done: Sound{Enabled: true, Path: "/tmp/chime.wav"}, Volume: 45}
 	f := Fonts{UIFamily: "PingFang SC", UISize: 15, UIWeight: 450, TerminalWeight: 625, TerminalFamily: "Menlo", TerminalFeatures: "ss01, -liga", TerminalFallback: "Songti SC", TerminalSize: 16.5}
-	if err := SaveSettings(f, "~/tools/hc", "light", themes, true); err != nil {
+	if err := SaveSettings(f, "~/tools/hc", "light", themes, true, sounds); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load()
-	if err != nil || got.Theme != "light" || got.TerminalTheme != themes || !got.TerminalNotifications || got.Fonts != f || got.HC != "~/tools/hc" || got.SSH != "dev" {
+	if err != nil || got.Theme != "light" || got.TerminalTheme != themes || got.Sounds != sounds || !got.TerminalNotifications || got.Fonts != f || got.HC != "~/tools/hc" || got.SSH != "dev" {
 		t.Fatal(got, err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(data), `"extra": 1234567890123456789`) {
 		t.Fatalf("lost unknown setting: %s %v", data, err)
 	}
-	if SaveSettings(f, "", "invalid", themes, false) == nil {
+	if SaveSettings(f, "", "invalid", themes, false, sounds) == nil {
 		t.Fatal("invalid appearance saved")
 	}
 	for _, invalid := range []int{0, 99, 901} {
 		bad := f
 		bad.UIWeight = invalid
-		if SaveSettings(bad, "", "system", themes, false) == nil {
+		if SaveSettings(bad, "", "system", themes, false, sounds) == nil {
 			t.Fatalf("accepted UI weight %d", invalid)
 		}
 		bad = f
 		bad.TerminalWeight = invalid
-		if SaveSettings(bad, "", "system", themes, false) == nil {
+		if SaveSettings(bad, "", "system", themes, false, sounds) == nil {
 			t.Fatalf("accepted terminal weight %d", invalid)
 		}
 	}
 	f.UISize = MaxUISize + 1
-	if err := SaveSettings(f, "~/tools/hc", "light", themes, true); err == nil {
+	if err := SaveSettings(f, "~/tools/hc", "light", themes, true, sounds); err == nil {
 		t.Fatal("invalid size saved")
 	}
 	if err := os.WriteFile(path, []byte(`{`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveSettings(DefaultFonts(), "", "dark", themes, false); err == nil {
+	if err := SaveSettings(DefaultFonts(), "", "dark", themes, false, sounds); err == nil {
 		t.Fatal("overwrote malformed settings")
 	}
 }

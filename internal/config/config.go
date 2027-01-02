@@ -84,7 +84,23 @@ type TerminalTheme struct {
 	Dark  string `json:"dark"`
 }
 
+type Sound struct {
+	Enabled bool   `json:"enabled"`
+	Path    string `json:"path"`
+}
+
+type Sounds struct {
+	Done    Sound `json:"done"`
+	Blocked Sound `json:"blocked"`
+	Volume  int   `json:"volume"`
+}
+
+func DefaultSounds() Sounds {
+	return Sounds{Done: Sound{Enabled: true}, Blocked: Sound{Enabled: true}, Volume: 100}
+}
+
 type Config struct {
+	Sounds        Sounds        `json:"sounds"`
 	Theme         string        `json:"theme"`
 	TerminalTheme TerminalTheme `json:"terminal_theme"`
 	HC            string        `json:"hc"`
@@ -118,7 +134,7 @@ func ThemesDir() (string, error) {
 }
 
 func Load() (Config, error) {
-	cfg := Config{Theme: "system", Fonts: DefaultFonts(), History: 2000, RefreshSeconds: 10}
+	cfg := Config{Theme: "system", Fonts: DefaultFonts(), Sounds: DefaultSounds(), History: 2000, RefreshSeconds: 10}
 	path, err := configPath()
 	if err != nil {
 		return cfg, err
@@ -146,6 +162,7 @@ func Load() (Config, error) {
 	if err = json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
+	cfg.Sounds.Volume = min(100, max(0, cfg.Sounds.Volume))
 	if !validTheme(cfg.Theme) {
 		return cfg, fmt.Errorf("theme in %s must be system, light, or dark", path)
 	}
@@ -161,7 +178,7 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-func SaveSettings(fonts Fonts, hc, theme string, terminalTheme TerminalTheme, terminalNotifications bool) error {
+func SaveSettings(fonts Fonts, hc, theme string, terminalTheme TerminalTheme, terminalNotifications bool, sounds Sounds) error {
 	if !validTheme(theme) {
 		return errors.New("invalid appearance setting")
 	}
@@ -192,7 +209,8 @@ func SaveSettings(fonts Fonts, hc, theme string, terminalTheme TerminalTheme, te
 		Theme                 string        `json:"theme"`
 		TerminalTheme         TerminalTheme `json:"terminal_theme"`
 		TerminalNotifications bool          `json:"terminal_notifications"`
-	}{fonts, hc, theme, terminalTheme, terminalNotifications})
+		Sounds                Sounds        `json:"sounds"`
+	}{fonts, hc, theme, terminalTheme, terminalNotifications, sounds})
 	if err != nil {
 		return err
 	}

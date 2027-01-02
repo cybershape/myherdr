@@ -16,6 +16,7 @@ func Run(cfg config.Config) error {
 	mygo.Theme.SetSource(mygo.ThemeSource(cfg.Theme))
 	mygo.App.WhenReady(func() {
 		a := newApp(cfg)
+		a.playSound = playSound
 		a.loadSidebar()
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},

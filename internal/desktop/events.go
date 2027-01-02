@@ -195,6 +195,7 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 	} else if t != nil {
 		item = t.Session
 	}
+	previous := item.Status.State
 	if kind == "created" || kind == "restarted" || kind == "record" {
 		delete(a.finished, address)
 		data.Address = address
@@ -229,6 +230,9 @@ func (a *app) updateSession(kind, address string, data core.Session) {
 		items[i] = item
 	}
 	a.observe(item)
+	if (i >= 0 || t != nil) && (kind == "status" || kind == "record") {
+		a.soundTransition(previous, item.Status.State)
+	}
 	if t != nil {
 		if kind == "restarted" || t.recovered(item) {
 			a.reattach(t, item)

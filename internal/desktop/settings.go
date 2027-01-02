@@ -47,7 +47,7 @@ func (a *app) showSettings() { a.settingsOpen.Set(true) }
 
 var themeSources = []mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}
 
-func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource, names config.TerminalTheme, terminalNotifications bool) error {
+func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource, names config.TerminalTheme, terminalNotifications bool, sounds statusSounds) error {
 	hc = strings.TrimSpace(hc)
 	if hc == "hc" {
 		hc = ""
@@ -61,7 +61,7 @@ func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource, na
 	if err != nil {
 		return err
 	}
-	if err := config.SaveSettings(f, hc, string(theme), names, terminalNotifications); err != nil {
+	if err := config.SaveSettings(f, hc, string(theme), names, terminalNotifications, sounds.settings); err != nil {
 		return err
 	}
 	if a.terminalNotifications && !terminalNotifications {
@@ -71,6 +71,7 @@ func (a *app) saveSettings(f config.Fonts, hc string, theme mygo.ThemeSource, na
 		a.changed()
 	}
 	a.terminalNotifications = terminalNotifications
+	a.sounds = sounds
 	a.theme.Set(theme)
 	prevTheme := a.terminalTheme.Peek()
 	a.terminalTheme.Set(next)
@@ -193,13 +194,14 @@ func terminalSmoothing(f config.Fonts) int {
 const (
 	generalPage = iota
 	appearancePage
+	soundsPage
 	machinesPage
 )
 
 func settingsNavigation(page *ui.Signal[int], busy *ui.Signal[bool]) {
 	ui.Column().Style(s.Width(122), s.NoShrink(true), s.Background(background), s.Padding(16, 8), s.Gap(5)).Children(func() {
 		ui.Text("Settings").Style(s.FontSize(18), s.FontWeight(s.Semibold), s.Padding(0, 8, 10))
-		for i, title := range []string{"General", "Appearance", "Machines"} {
+		for i, title := range []string{"General", "Appearance", "Sounds", "Machines"} {
 			ui.Row().Label(title).Role(ui.RoleButton).Disabled(busy).OnClick(func() { page.Set(i) }).Style(
 				s.Height(34), s.Align(s.Center), s.Padding(0, 10), s.Radius(7), clickable,
 				s.Background(func() s.Color {
@@ -287,6 +289,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 	darkTheme := newChoicePicker(names.Dark, "Default (dark)")
 	hc := ui.NewSignal(a.client.HC)
 	notifications := ui.NewSignal(a.terminalNotifications)
+	sounds := newSoundDraft(a.sounds.settings)
 	current := a.fonts.Peek()
 	interfaceFont := newChoicePicker(current.UIFamily, "System")
 	consoleFont := newChoicePicker(current.TerminalFamily, "Monospace")
@@ -320,10 +323,14 @@ func (a *app) settingsDialog(dialog ui.Element) {
 				a.machineSettings(busy)
 				return
 			}
-			if index == generalPage {
+			switch index {
+			case generalPage:
 				a.generalSettings(hc, problem, notifications)
 				ui.Box().Style(expand)
-			} else {
+			case soundsPage:
+				a.soundSettings(sounds)
+				ui.Box().Style(expand)
+			case appearancePage:
 				ui.ScrollView().Style(expand, s.Gap(2)).Children(func() {
 					appearanceRow("Theme", func() {
 						ui.Segmented(appearance, "System", "Light", "Dark").Label("Theme")
@@ -371,6 +378,10 @@ func (a *app) settingsDialog(dialog ui.Element) {
 						notifications.Set(false)
 						return
 					}
+					if index == soundsPage {
+						sounds.reset()
+						return
+					}
 					appearance.Set(0)
 					lightTheme.choice.Set(lightTheme.defaultName)
 					darkTheme.choice.Set(darkTheme.defaultName)
@@ -394,6 +405,16 @@ func (a *app) settingsDialog(dialog ui.Element) {
 						problem.Set("Enter a whole number from 100 to 900 for font weight.")
 						return
 					}
+					nextSounds := a.sounds
+					if settings := sounds.value(); settings != nextSounds.settings {
+						var err error
+						nextSounds, err = loadStatusSounds(settings)
+						if err != nil {
+							page.Set(soundsPage)
+							sounds.problem.Set(err.Error())
+							return
+						}
+					}
 					themes := config.TerminalTheme{Light: lightTheme.value(), Dark: darkTheme.value()}
 					err := a.saveSettings(config.Fonts{
 						UIFamily: interfaceFont.value(), UISize: float32(uiSize.Peek()), UIWeight: uiValue,
@@ -402,7 +423,7 @@ func (a *app) settingsDialog(dialog ui.Element) {
 						TerminalFeatures:    strings.TrimSpace(terminalFeatures.Peek()),
 						TerminalAntialiased: smoothing.Peek() == smoothingAntialiased,
 						TerminalThicken:     smoothing.Peek() == smoothingThicken,
-					}, hc.Peek(), themeSources[appearance.Peek()], themes, notifications.Peek())
+					}, hc.Peek(), themeSources[appearance.Peek()], themes, notifications.Peek(), nextSounds)
 					if err != nil {
 						if err == config.ErrFontFeatures {
 							page.Set(appearancePage)

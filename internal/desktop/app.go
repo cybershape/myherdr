@@ -10,6 +10,7 @@ import (
 	"myherdr/internal/core"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,6 +21,8 @@ type app struct {
 	settingsOpen          *ui.Signal[bool]
 	clipboardWrite        bool
 	terminalNotifications bool
+	sounds                statusSounds
+	playSound             func(*audio.Sound, int)
 	history               int
 	client                core.Client
 	ctx                   context.Context
@@ -79,7 +82,12 @@ func newApp(cfg config.Config) *app {
 	if err != nil {
 		log.Printf("Using default terminal colors for unavailable themes: %v", err)
 	}
+	sounds, err := loadStatusSounds(cfg.Sounds)
+	if err != nil {
+		log.Printf("Using default sounds for unavailable files: %v", err)
+	}
 	return &app{
+		sounds:                sounds,
 		terminalTheme:         ui.NewSignal(colors),
 		theme:                 ui.NewSignal(theme),
 		fonts:                 ui.NewSignal(cfg.Fonts),
